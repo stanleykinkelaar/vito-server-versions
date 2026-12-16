@@ -59,7 +59,7 @@ jobs:
       - name: Static analysis
         run: |
           P=app/Vito/Plugins/Stanleykinkelaar/VitoServerVersions
-          vendor/bin/phpstan analyse --no-progress --memory-limit=2G "$P/Plugin.php" "$P/Actions" "$P/Http" "$P/Support" "$P/Jobs"
+          vendor/bin/phpstan analyse --no-progress --memory-limit=2G "$P/Plugin.php" "$P/Actions" "$P/Http" "$P/Support" "$P/Jobs" "$P/Console"
 
       - name: Tests
         run: vendor/bin/pest app/Vito/Plugins/Stanleykinkelaar/VitoServerVersions/tests
