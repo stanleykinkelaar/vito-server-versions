@@ -9,7 +9,6 @@ use App\DTOs\DynamicForm;
 use App\Exceptions\SSHError;
 use App\ServerFeatures\Action;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Support\Report;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Throwable;
 
@@ -70,15 +69,8 @@ class Check extends Action
 
     public function handle(Request $request): void
     {
-        /** @var view-string $script */
-        $script = 'vito-server-versions::check';
-
         try {
-            $output = $this->server->ssh()->exec(
-                view($script),
-                Report::LOG_TYPE,
-                timeout: 120,
-            );
+            $report = Report::run($this->server);
         } catch (SSHError $e) {
             $request->session()->flash('error', $e->getLog()?->getContent(30) ?? $e->getMessage());
 
@@ -88,10 +80,8 @@ class Check extends Action
             $request->session()->flash('error', 'Checking versions failed: '.$e->getMessage());
 
             return;
-        } finally {
-            Report::forget($this->server);
         }
 
-        $request->session()->flash('success', Report::parse($output, 0, CarbonImmutable::now())->summary());
+        $request->session()->flash('success', $report->summary());
     }
 }

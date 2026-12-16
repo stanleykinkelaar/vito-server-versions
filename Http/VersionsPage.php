@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Http;
 
 use App\Models\Server;
+use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Jobs\UpdatePhpJob;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Support\Report;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -27,6 +29,7 @@ class VersionsPage
                 'server' => $server,
                 'report' => Report::latestFor($server),
                 'canCheck' => $user->can('update', $server),
+                'hasPhp' => $this->hasPhp($server),
             ]);
 
         /** @var view-string $view */
@@ -36,7 +39,34 @@ class VersionsPage
             'project' => $user->currentProject,
             'servers' => $servers,
             'latest' => $this->latest($servers->pluck('report')->filter()->all()),
+            'canUpdatePhp' => $servers->contains(fn (array $row): bool => $row['canCheck'] && $row['hasPhp']),
         ]);
+    }
+
+    /**
+     * Starts Update PHP on every server in the current project that has PHP and that the user may update.
+     */
+    public function updatePhp(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+
+        $servers = $user->currentProject->servers()
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (Server $server): bool => $user->can('update', $server) && $this->hasPhp($server));
+
+        foreach ($servers as $server) {
+            dispatch(new UpdatePhpJob($server, $request->boolean('restart_workers', true)))->onQueue('ssh');
+        }
+
+        return back()->with('success', $servers->isEmpty()
+            ? 'No servers with PHP to update.'
+            : 'Updating PHP on '.$servers->pluck('name')->implode(', ').'. This takes a minute or two per server; refresh this page to see the new versions.');
+    }
+
+    private function hasPhp(Server $server): bool
+    {
+        return $server->services()->where('type', 'php')->exists();
     }
 
     /**
@@ -77,6 +107,7 @@ class VersionsPage
             'server' => $server,
             'report' => Report::latestFor($server),
             'canCheck' => $request->user()->can('update', $server),
+            'hasPhp' => $this->hasPhp($server),
         ]);
     }
 }

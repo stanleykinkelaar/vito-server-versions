@@ -74,17 +74,22 @@
         <div class="notice ok">{{ session('success') }}</div>
     @endif
     @if (session('error'))
-        <div class="notice danger">Check failed<pre>{{ session('error') }}</pre></div>
+        <div class="notice danger">Failed<pre>{{ session('error') }}</pre></div>
     @endif
 
     @yield('content')
 </main>
 <script>
-    document.querySelectorAll('form[data-check]').forEach((form) => {
-        form.addEventListener('submit', () => {
+    document.querySelectorAll('form[data-check], form[data-busy]').forEach((form) => {
+        form.addEventListener('submit', (event) => {
+            if (form.dataset.confirm && ! window.confirm(form.dataset.confirm)) {
+                event.preventDefault();
+
+                return;
+            }
             const button = form.querySelector('button');
             button.disabled = true;
-            button.textContent = 'Checking…';
+            button.textContent = form.dataset.busy ?? 'Checking…';
         });
     });
 </script>
