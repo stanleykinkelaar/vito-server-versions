@@ -78,6 +78,17 @@
                             @endif
                         </dd>
                     </div>
+                    <div>
+                        <dt>PHP release watch</dt>
+                        <dd>
+                            @if ($watch['enabled'])
+                                <span class="badge ok">on</span> {{ $watch['from'] }}–{{ $watch['until'] }} <span class="muted">{{ $watch['timezone'] }}</span>
+                            @else
+                                <span class="badge">off</span>
+                                <div class="muted" style="font-size: 12px; font-weight: 400">Features › Installed versions › PHP release watch</div>
+                            @endif
+                        </dd>
+                    </div>
                 @endif
             </dl>
         </div>

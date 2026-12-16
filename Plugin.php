@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions;
 
 use App\Plugins\AbstractPlugin;
+use App\Plugins\RegisterCommand;
 use App\Plugins\RegisterServerFeature;
 use App\Plugins\RegisterServerFeatureAction;
 use App\Plugins\RegisterViews;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\Check;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\NightlyPhp;
+use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\PhpWatchAction;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\UpdatePhp;
+use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Console\WatchPhpCommand;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Http\VersionsPage;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Route;
 use Throwable;
 
@@ -54,6 +58,7 @@ class Plugin extends AbstractPlugin
                 'check' => ['Check versions', Check::class],
                 'update-php' => ['Update PHP', UpdatePhp::class],
                 'nightly-php' => ['Nightly PHP updates', NightlyPhp::class],
+                'php-watch' => ['PHP release watch', PhpWatchAction::class],
             ];
 
             foreach ($register as $action => [$label, $handler]) {
@@ -64,6 +69,12 @@ class Plugin extends AbstractPlugin
                         ->register();
                 }
             }
+
+            if (! in_array(WatchPhpCommand::class, RegisterCommand::get(), true)) {
+                RegisterCommand::make(WatchPhpCommand::class)->register();
+            }
+
+            $this->schedule();
 
             if (! Route::has('server-versions.index')) {
                 Route::middleware(['web', 'auth', 'has-project'])->group(function (): void {
@@ -80,6 +91,33 @@ class Plugin extends AbstractPlugin
             }
         } catch (Throwable $e) {
             report($e);
+        }
+    }
+
+    /**
+     * Plugins boot after the console kernel has defined its schedule, so the watch is added when the
+     * schedule is resolved by schedule:run (or straight away if it already was). The container flag
+     * keeps a second boot from scheduling it twice.
+     */
+    private function schedule(): void
+    {
+        if (app()->bound('server-versions.scheduled')) {
+            return;
+        }
+        app()->instance('server-versions.scheduled', true);
+
+        $add = function (Schedule $schedule): void {
+            $schedule->command('server-versions:watch-php')
+                ->everyTenMinutes()
+                ->withoutOverlapping(30)
+                // SSH polls must not hold up Vito's own every-minute tasks such as backups.
+                ->runInBackground();
+        };
+
+        if (app()->resolved(Schedule::class)) {
+            $add(app(Schedule::class));
+        } else {
+            app()->afterResolving(Schedule::class, $add);
         }
     }
 }
