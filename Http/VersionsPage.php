@@ -6,6 +6,7 @@ namespace App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Http;
 
 use App\Models\Server;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Jobs\UpdatePhpJob;
+use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Support\PhpWatch;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Support\Report;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,6 +31,7 @@ class VersionsPage
                 'report' => Report::latestFor($server),
                 'canCheck' => $user->can('update', $server),
                 'hasPhp' => $this->hasPhp($server),
+                'watch' => PhpWatch::settings($server),
             ]);
 
         /** @var view-string $view */
@@ -108,6 +110,7 @@ class VersionsPage
             'report' => Report::latestFor($server),
             'canCheck' => $request->user()->can('update', $server),
             'hasPhp' => $this->hasPhp($server),
+            'watch' => PhpWatch::settings($server),
         ]);
     }
 }

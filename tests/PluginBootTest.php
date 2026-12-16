@@ -2,6 +2,7 @@
 
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\Check;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\NightlyPhp;
+use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\PhpWatchAction;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\UpdatePhp;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Plugin;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -29,7 +30,7 @@ test('booting twice registers the feature and actions once without reporting', f
 
     expect($features)->toHaveKey('server-versions')
         ->and($features['server-versions']['label'])->toBe('Installed versions')
-        ->and(array_keys($features['server-versions']['actions']))->toBe(['check', 'update-php', 'nightly-php'])
+        ->and(array_keys($features['server-versions']['actions']))->toBe(['check', 'update-php', 'nightly-php', 'php-watch'])
         ->and($features['server-versions']['actions']['check']['handler'])->toBe(Check::class)
         ->and($features['server-versions']['actions']['update-php']['handler'])->toBe(UpdatePhp::class)
         ->and($features['server-versions']['actions']['nightly-php']['handler'])->toBe(NightlyPhp::class);
@@ -45,7 +46,7 @@ test('boot adds the actions when the cached config has the feature without actio
 
     Exceptions::assertNothingReported();
 
-    expect(array_keys(config('server.features.server-versions.actions')))->toBe(['check', 'update-php', 'nightly-php'])
+    expect(array_keys(config('server.features.server-versions.actions')))->toBe(['check', 'update-php', 'nightly-php', 'php-watch'])
         ->and(config('server.features.server-versions.actions.check.handler'))->toBe(Check::class);
 });
 
@@ -66,7 +67,7 @@ test('boot adds the new actions when the config was cached by an older version o
 
     Exceptions::assertNothingReported();
 
-    expect(array_keys(config('server.features.server-versions.actions')))->toBe(['check', 'update-php', 'nightly-php']);
+    expect(array_keys(config('server.features.server-versions.actions')))->toBe(['check', 'update-php', 'nightly-php', 'php-watch']);
 });
 
 test('boot changes nothing when the cached config has the feature and all actions', function () {
@@ -87,6 +88,11 @@ test('boot changes nothing when the cached config has the feature and all action
             'nightly-php' => [
                 'label' => 'Nightly PHP updates',
                 'handler' => NightlyPhp::class,
+                'form' => [],
+            ],
+            'php-watch' => [
+                'label' => 'PHP release watch',
+                'handler' => PhpWatchAction::class,
                 'form' => [],
             ],
         ],

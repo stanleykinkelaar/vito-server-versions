@@ -38,9 +38,17 @@ upgrades: those only trust the Ubuntu archive. The plugin adds two actions for t
   PHP-FPM restarts by itself when its package is upgraded and needrestart restarts services such as Supervisor.
   Turning it off removes the file. The check shows whether it is on.
 
-On release day of a critical PHP security release: wait until the PHP repository has the new packages (the
-check lists them as pending PHP updates after the next `apt update`; **Update PHP** refreshes the lists itself),
-then click **Update PHP on all servers**.
+- **PHP release watch** (**Server > Features > Installed versions > PHP release watch**). Every ten minutes Vito's
+  scheduler runs `server-versions:watch-php`, which polls each server that has it on: it refreshes only the PHP
+  repository's package list (one small request) and, when new PHP packages appear within the server's time window
+  (default 07:00–23:00 Europe/Amsterdam), starts **Update PHP** by itself, at most once an hour per server. A find is
+  logged as `server-versions-php-watch` and sent to the project's notification channels; empty polls leave no log.
+  Outside the window nothing is polled and Nightly PHP updates picks the release up. Settings are stored in the
+  server's `feature_data`, so the plugin still needs no migration.
+
+On release day of a critical PHP security release, with PHP release watch on there is nothing to do: the update
+starts within ten minutes of the PHP repository publishing the packages. Without it, wait until the repository
+has them and click **Update PHP on all servers** (it refreshes the package lists itself).
 
 ## Where to see it
 
@@ -67,7 +75,7 @@ the `php -v` version.
 
 The check is read-only. It runs as Vito's SSH user without `sudo`, does not run `apt update`, and writes nothing
 to the server. **Update PHP** and **Nightly PHP updates** do change the server and use `sudo`; they only run when
-someone with update rights on the server starts them. Missing software is skipped. The plugin has no migrations, no settings and makes no network calls
+someone with update rights on the server starts them. Missing software is skipped. The plugin has no migrations and makes no network calls
 from Vito.
 
 ## Installation

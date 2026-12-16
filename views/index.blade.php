@@ -44,7 +44,7 @@
                     </tr>
                     </thead>
                     <tbody>
-                    @foreach ($servers as ['server' => $server, 'report' => $report, 'canCheck' => $canCheck, 'hasPhp' => $hasPhp])
+                    @foreach ($servers as ['server' => $server, 'report' => $report, 'canCheck' => $canCheck, 'hasPhp' => $hasPhp, 'watch' => $watch])
                         <tr>
                             <td>
                                 <a href="{{ url('/servers/'.$server->id.'/installed-versions') }}">{{ $server->name }}</a>
@@ -102,6 +102,9 @@
                                     @endif
                                     @if ($hasPhp && $report->nightlyPhp !== null)
                                         <div class="muted" style="font-size: 12px; margin-top: 4px">Nightly PHP updates {{ $report->nightlyPhp }}</div>
+                                    @endif
+                                    @if ($hasPhp && $watch['enabled'])
+                                        <div class="muted" style="font-size: 12px">PHP release watch {{ $watch['from'] }}–{{ $watch['until'] }}</div>
                                     @endif
                                 </td>
                                 <td title="{{ $report->checkedAt->toDayDateTimeString() }}">{{ $report->checkedAt->diffForHumans() }}</td>
