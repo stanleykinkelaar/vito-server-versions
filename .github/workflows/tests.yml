@@ -1,0 +1,65 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # Weekly, so a change on Vito's 4.x branch that breaks the plugin shows up without a push.
+  schedule:
+    - cron: '0 6 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Vito ${{ matrix.vito }}
+    runs-on: ubuntu-24.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # The current release, the newest beta, and Vito's development branch.
+        vito: ['4.3.0', '4.4.0-beta-1', '4.x']
+
+    steps:
+      - name: Check out Vito
+        uses: actions/checkout@v7
+        with:
+          repository: vitodeploy/vito
+          ref: ${{ matrix.vito }}
+
+      - name: Check out the plugin
+        uses: actions/checkout@v7
+        with:
+          path: app/Vito/Plugins/Stanleykinkelaar/VitoServerVersions
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+
+      - name: Install Vito's dependencies
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Prepare Vito
+        run: |
+          touch storage/database-test.sqlite .env
+          php artisan key:generate
+
+      - name: Code style
+        run: vendor/bin/pint --test app/Vito/Plugins/Stanleykinkelaar/VitoServerVersions
+
+      - name: Static analysis
+        run: |
+          P=app/Vito/Plugins/Stanleykinkelaar/VitoServerVersions
+          vendor/bin/phpstan analyse --no-progress --memory-limit=2G "$P/Plugin.php" "$P/Actions" "$P/Http" "$P/Support"
+
+      - name: Tests
+        run: vendor/bin/pest app/Vito/Plugins/Stanleykinkelaar/VitoServerVersions/tests
