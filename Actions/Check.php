@@ -70,9 +70,12 @@ class Check extends Action
 
     public function handle(Request $request): void
     {
+        /** @var view-string $script */
+        $script = 'vito-server-versions::check';
+
         try {
             $output = $this->server->ssh()->exec(
-                view('vito-server-versions::check'),
+                view($script),
                 Report::LOG_TYPE,
                 timeout: 120,
             );

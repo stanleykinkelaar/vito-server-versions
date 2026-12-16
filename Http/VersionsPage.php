@@ -29,7 +29,10 @@ class VersionsPage
                 'canCheck' => $user->can('update', $server),
             ]);
 
-        return view('vito-server-versions::index', [
+        /** @var view-string $view */
+        $view = 'vito-server-versions::index';
+
+        return view($view, [
             'project' => $user->currentProject,
             'servers' => $servers,
             'latest' => $this->latest($servers->pluck('report')->filter()->all()),
@@ -67,7 +70,10 @@ class VersionsPage
     {
         Gate::authorize('view', $server);
 
-        return view('vito-server-versions::show', [
+        /** @var view-string $view */
+        $view = 'vito-server-versions::show';
+
+        return view($view, [
             'server' => $server,
             'report' => Report::latestFor($server),
             'canCheck' => $request->user()->can('update', $server),
