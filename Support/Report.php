@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Support;
 
+use App\Exceptions\SSHError;
 use App\Models\Server;
 use App\Models\ServerLog;
 use Carbon\CarbonImmutable;
@@ -38,6 +39,7 @@ final readonly class Report
         public array $pending = [],
         public ?string $unattendedUpgrades = null,
         public ?string $lastAptUpdate = null,
+        public ?string $nightlyPhp = null,
     ) {}
 
     public static function latestFor(Server $server): ?self
@@ -53,6 +55,25 @@ final readonly class Report
         });
 
         return $cached === [] ? null : self::fromArray($cached);
+    }
+
+    /**
+     * Runs a new check over SSH, stores it as a server log and returns it.
+     *
+     * @throws SSHError
+     */
+    public static function run(Server $server): self
+    {
+        /** @var view-string $script */
+        $script = 'vito-server-versions::check';
+
+        try {
+            $output = $server->ssh()->exec(view($script), self::LOG_TYPE, timeout: 120);
+        } finally {
+            self::forget($server);
+        }
+
+        return self::parse($output, 0, CarbonImmutable::now());
     }
 
     public static function forget(Server $server): void
@@ -84,12 +105,26 @@ final readonly class Report
             pending: self::pending($sections['Pending updates'] ?? ''),
             unattendedUpgrades: self::firstLine($sections['Unattended upgrades'] ?? ''),
             lastAptUpdate: self::aptStamp($sections['Last apt update'] ?? ''),
+            nightlyPhp: self::firstLine($sections['Nightly PHP updates'] ?? ''),
         );
     }
 
     public function securityCount(): int
     {
         return count(array_filter($this->pending, fn (array $update): bool => $update['security']));
+    }
+
+    /**
+     * Pending updates of PHP packages, the ones Update PHP installs.
+     *
+     * @return array<int, array{package: string, source: string, available: string, installed: ?string, security: bool}>
+     */
+    public function pendingPhp(): array
+    {
+        return array_values(array_filter(
+            $this->pending,
+            fn (array $update): bool => preg_match('/^php/', $update['package']) === 1,
+        ));
     }
 
     public function version(string $name): ?string
@@ -137,6 +172,7 @@ final readonly class Report
             'pending' => $this->pending,
             'unattended_upgrades' => $this->unattendedUpgrades,
             'last_apt_update' => $this->lastAptUpdate,
+            'nightly_php' => $this->nightlyPhp,
         ];
     }
 
@@ -156,6 +192,8 @@ final readonly class Report
             pending: $data['pending'],
             unattendedUpgrades: $data['unattended_upgrades'],
             lastAptUpdate: $data['last_apt_update'],
+            // Reports cached before this field existed do not have it.
+            nightlyPhp: $data['nightly_php'] ?? null,
         );
     }
 

@@ -21,6 +21,9 @@
             @if ($report)
                 <a class="button" href="{{ url('/servers/'.$server->id.'/logs/'.$report->logId) }}" target="_blank">Raw output</a>
             @endif
+            @if ($canCheck && $hasPhp)
+                @include('vito-server-versions::partials.update-php-button')
+            @endif
             @if ($canCheck)
                 @include('vito-server-versions::partials.check-button')
             @endif
@@ -34,6 +37,13 @@
             The last check failed. Open the raw output for details, or run the check again.
         </div>
     @else
+        @if (count($report->pendingPhp()) > 0)
+            <div class="notice warning">
+                {{ count($report->pendingPhp()) }} PHP {{ \Illuminate\Support\Str::plural('package', count($report->pendingPhp())) }} can be upgraded.
+                @if ($canCheck) Click <strong>Update PHP</strong> to install {{ count($report->pendingPhp()) === 1 ? 'it' : 'them' }}.@endif
+            </div>
+        @endif
+
         @if ($report->securityCount() > 0)
             <div class="notice warning">
                 {{ $report->securityCount() }} security {{ \Illuminate\Support\Str::plural('update', $report->securityCount()) }} pending.
@@ -56,6 +66,19 @@
                     </dd>
                 </div>
                 <div><dt>Last apt update</dt><dd class="mono">{{ $report->lastAptUpdate ?? 'unknown' }}</dd></div>
+                @if ($hasPhp)
+                    <div>
+                        <dt>Nightly PHP updates</dt>
+                        <dd>
+                            @if ($report->nightlyPhp === 'on')
+                                <span class="badge ok">on</span>
+                            @else
+                                <span class="badge warning">{{ $report->nightlyPhp ?? 'unknown' }}</span>
+                                <div class="muted" style="font-size: 12px; font-weight: 400">Features › Installed versions › Nightly PHP updates</div>
+                            @endif
+                        </dd>
+                    </div>
+                @endif
             </dl>
         </div>
 
