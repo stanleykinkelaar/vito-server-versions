@@ -19,4 +19,5 @@ echo "== Composer"; composer --version 2>/dev/null | head -1 || true
 echo "== Pending updates (php/nginx/redis/mysql/openssl)"
 apt list --upgradable 2>/dev/null | grep -Ei 'php|nginx|redis|mysql|mariadb|openssl|libssl' || echo "none"
 echo "== Unattended upgrades"; systemctl is-enabled unattended-upgrades 2>/dev/null || true
+echo "== Nightly PHP updates"; if [ -f /etc/apt/apt.conf.d/52vito-php-unattended-upgrades ]; then echo "on"; else echo "off"; fi
 echo "== Last apt update"; stat -c %y /var/lib/apt/periodic/update-success-stamp 2>/dev/null || echo "unknown"

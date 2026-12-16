@@ -1,6 +1,8 @@
 <?php
 
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\Check;
+use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\NightlyPhp;
+use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\UpdatePhp;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Plugin;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
@@ -17,7 +19,7 @@ beforeEach(function () {
     Exceptions::fake();
 });
 
-test('booting twice registers the feature and action once without reporting', function () {
+test('booting twice registers the feature and actions once without reporting', function () {
     (new Plugin)->boot();
     (new Plugin)->boot();
 
@@ -27,11 +29,13 @@ test('booting twice registers the feature and action once without reporting', fu
 
     expect($features)->toHaveKey('server-versions')
         ->and($features['server-versions']['label'])->toBe('Installed versions')
-        ->and(array_keys($features['server-versions']['actions']))->toBe(['check'])
-        ->and($features['server-versions']['actions']['check']['handler'])->toBe(Check::class);
+        ->and(array_keys($features['server-versions']['actions']))->toBe(['check', 'update-php', 'nightly-php'])
+        ->and($features['server-versions']['actions']['check']['handler'])->toBe(Check::class)
+        ->and($features['server-versions']['actions']['update-php']['handler'])->toBe(UpdatePhp::class)
+        ->and($features['server-versions']['actions']['nightly-php']['handler'])->toBe(NightlyPhp::class);
 });
 
-test('boot adds the action when the cached config has the feature without actions', function () {
+test('boot adds the actions when the cached config has the feature without actions', function () {
     config(['server.features.server-versions' => [
         'label' => 'Installed versions',
         'description' => 'Show exact versions of PHP, nginx, Redis, Node and pending updates',
@@ -41,11 +45,11 @@ test('boot adds the action when the cached config has the feature without action
 
     Exceptions::assertNothingReported();
 
-    expect(array_keys(config('server.features.server-versions.actions')))->toBe(['check'])
+    expect(array_keys(config('server.features.server-versions.actions')))->toBe(['check', 'update-php', 'nightly-php'])
         ->and(config('server.features.server-versions.actions.check.handler'))->toBe(Check::class);
 });
 
-test('boot changes nothing when the cached config has the feature and action', function () {
+test('boot adds the new actions when the config was cached by an older version of the plugin', function () {
     config(['server.features.server-versions' => [
         'label' => 'Installed versions',
         'description' => 'Show exact versions of PHP, nginx, Redis, Node and pending updates',
@@ -53,6 +57,36 @@ test('boot changes nothing when the cached config has the feature and action', f
             'check' => [
                 'label' => 'Check versions',
                 'handler' => Check::class,
+                'form' => [],
+            ],
+        ],
+    ]]);
+
+    (new Plugin)->boot();
+
+    Exceptions::assertNothingReported();
+
+    expect(array_keys(config('server.features.server-versions.actions')))->toBe(['check', 'update-php', 'nightly-php']);
+});
+
+test('boot changes nothing when the cached config has the feature and all actions', function () {
+    config(['server.features.server-versions' => [
+        'label' => 'Installed versions',
+        'description' => 'Show exact versions of PHP, nginx, Redis, Node and pending updates',
+        'actions' => [
+            'check' => [
+                'label' => 'Check versions',
+                'handler' => Check::class,
+                'form' => [],
+            ],
+            'update-php' => [
+                'label' => 'Update PHP',
+                'handler' => UpdatePhp::class,
+                'form' => [],
+            ],
+            'nightly-php' => [
+                'label' => 'Nightly PHP updates',
+                'handler' => NightlyPhp::class,
                 'form' => [],
             ],
         ],

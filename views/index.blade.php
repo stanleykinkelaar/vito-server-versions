@@ -19,6 +19,16 @@
                 the newest one of the same software (or PHP minor version) on another server.
             </div>
         </div>
+        @if ($canUpdatePhp)
+            <div class="actions">
+                @include('vito-server-versions::partials.update-php-button', [
+                    'action' => url('/installed-versions/update-php'),
+                    'confirm' => 'Update PHP on every server with PHP? PHP-FPM reloads and the workers restart, one server at a time per queue worker.',
+                    'label' => 'Update PHP on all servers',
+                    'class' => 'primary',
+                ])
+            </div>
+        @endif
     </header>
 
     <div class="card">
@@ -34,7 +44,7 @@
                     </tr>
                     </thead>
                     <tbody>
-                    @foreach ($servers as ['server' => $server, 'report' => $report, 'canCheck' => $canCheck])
+                    @foreach ($servers as ['server' => $server, 'report' => $report, 'canCheck' => $canCheck, 'hasPhp' => $hasPhp])
                         <tr>
                             <td>
                                 <a href="{{ url('/servers/'.$server->id.'/installed-versions') }}">{{ $server->name }}</a>
@@ -79,6 +89,9 @@
                                     </td>
                                 @endforeach
                                 <td>
+                                    @if (count($report->pendingPhp()) > 0)
+                                        <span class="badge warning">{{ count($report->pendingPhp()) }} PHP</span>
+                                    @endif
                                     @if ($report->securityCount() > 0)
                                         <span class="badge danger">{{ $report->securityCount() }} security</span>
                                     @endif
@@ -87,12 +100,20 @@
                                     @else
                                         <span class="badge ok">none</span>
                                     @endif
+                                    @if ($hasPhp && $report->nightlyPhp !== null)
+                                        <div class="muted" style="font-size: 12px; margin-top: 4px">Nightly PHP updates {{ $report->nightlyPhp }}</div>
+                                    @endif
                                 </td>
                                 <td title="{{ $report->checkedAt->toDayDateTimeString() }}">{{ $report->checkedAt->diffForHumans() }}</td>
                             @endif
                             <td>
                                 @if ($canCheck)
-                                    @include('vito-server-versions::partials.check-button', ['class' => 'small', 'label' => 'Check'])
+                                    <div class="actions">
+                                        @include('vito-server-versions::partials.check-button', ['class' => 'small', 'label' => 'Check'])
+                                        @if ($hasPhp)
+                                            @include('vito-server-versions::partials.update-php-button', ['class' => 'small'])
+                                        @endif
+                                    </div>
                                 @endif
                             </td>
                         </tr>
@@ -105,5 +126,7 @@
 
     <p class="muted" style="font-size: 13px">
         Open a server for exact package versions. Each check connects over SSH and takes a few seconds per server.
+        <strong>Update PHP</strong> refreshes the package lists, upgrades only the PHP packages that are installed, reloads
+        PHP-FPM, restarts the workers and checks again; it runs in the background and takes a minute or two per server.
     </p>
 @endsection

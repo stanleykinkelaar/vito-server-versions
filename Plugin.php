@@ -9,6 +9,8 @@ use App\Plugins\RegisterServerFeature;
 use App\Plugins\RegisterServerFeatureAction;
 use App\Plugins\RegisterViews;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\Check;
+use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\NightlyPhp;
+use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\UpdatePhp;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Http\VersionsPage;
 use Illuminate\Support\Facades\Route;
 use Throwable;
@@ -17,7 +19,7 @@ class Plugin extends AbstractPlugin
 {
     protected string $name = 'Server Versions';
 
-    protected string $description = 'Shows the exact installed versions of PHP, nginx, Redis, Node and the OS, plus pending security updates';
+    protected string $description = 'Shows the exact installed versions of PHP, nginx, Redis, Node and the OS, plus pending security updates, and installs PHP security releases in one click';
 
     /**
      * Vito disables a plugin that throws during boot, so registration failures are reported instead.
@@ -48,11 +50,19 @@ class Plugin extends AbstractPlugin
 
             $actions = config('server.features.server-versions.actions') ?? [];
 
-            if (! isset($actions['check'])) {
-                RegisterServerFeatureAction::make('server-versions', 'check')
-                    ->label('Check versions')
-                    ->handler(Check::class)
-                    ->register();
+            $register = [
+                'check' => ['Check versions', Check::class],
+                'update-php' => ['Update PHP', UpdatePhp::class],
+                'nightly-php' => ['Nightly PHP updates', NightlyPhp::class],
+            ];
+
+            foreach ($register as $action => [$label, $handler]) {
+                if (! isset($actions[$action])) {
+                    RegisterServerFeatureAction::make('server-versions', $action)
+                        ->label($label)
+                        ->handler($handler)
+                        ->register();
+                }
             }
 
             if (! Route::has('server-versions.index')) {
@@ -61,6 +71,8 @@ class Plugin extends AbstractPlugin
                         ->name('server-versions.index');
                     Route::get('/servers/{server}/installed-versions', [VersionsPage::class, 'show'])
                         ->name('server-versions.show');
+                    Route::post('/installed-versions/update-php', [VersionsPage::class, 'updatePhp'])
+                        ->name('server-versions.update-php');
                 });
 
                 // Names given after a route is added are only indexed on refresh, and Route::has() reads that index.

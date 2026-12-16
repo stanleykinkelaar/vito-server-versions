@@ -2,7 +2,7 @@
 
 Adds an **Installed versions** server feature to [VitoDeploy](https://vitodeploy.com) 4.x. It shows the exact
 patch versions of the software on your servers and any pending updates for them, so you can answer "are we
-affected by CVE X?" from Vito.
+affected by CVE X?" from Vito, and installs PHP security releases on one server or all of them in one click.
 
 ![Screenshot](docs/screenshot.png)
 <!-- Screenshot placeholder: add docs/screenshot.png -->
@@ -13,7 +13,34 @@ affected by CVE X?" from Vito.
 - PHP: `php -v` per installed minor version (`/etc/php/X.Y`), the `phpX.Y-fpm` / `phpX.Y-cli` package versions and FPM status
 - nginx / Caddy, Redis, MySQL / MariaDB / PostgreSQL, Node.js and Composer versions
 - Pending `apt` updates for php, nginx, redis, mysql, mariadb and openssl/libssl packages
-- Whether unattended upgrades is enabled and when `apt update` last succeeded
+- Whether unattended upgrades is enabled, whether it also installs PHP updates, and when `apt update` last succeeded
+
+## Installing PHP security releases
+
+PHP from packages.sury.org or `ppa:ondrej/php`, which Vito installs, is **not** updated by Ubuntu's unattended
+upgrades: those only trust the Ubuntu archive. The plugin adds two actions for that.
+
+- **Update PHP** (**Server > Features > Installed versions > Update PHP**, or the **Update PHP** button on both
+  pages). Runs in the background on Vito's `ssh` queue, under the same per-server lock as Vito's own SSH jobs:
+  1. `apt-get update`, then `apt-get install --only-upgrade` for the PHP packages that are already installed, so it
+     never adds a new PHP version or extension;
+  2. reloads every enabled `phpX.Y-fpm` (a reload re-executes the FPM master, so no requests are dropped) and fails
+     when one is not active afterwards;
+  3. restarts the server's workers, so queue workers run the new PHP binary too (can be turned off in the dialog);
+  4. runs a new version check.
+
+  The output is stored as a server log named `server-versions-update-php`.
+- **Update PHP on all servers** on `/installed-versions` starts the same update on every server in the project that
+  has PHP and that you may update.
+- **Nightly PHP updates** (**Server > Features > Installed versions > Nightly PHP updates**). Writes
+  `/etc/apt/apt.conf.d/52vito-php-unattended-upgrades`, which adds the origins `deb.sury.org` and
+  `LP-PPA-ondrej-php` to unattended-upgrades, so PHP patch releases arrive with the nightly unattended upgrade.
+  PHP-FPM restarts by itself when its package is upgraded and needrestart restarts services such as Supervisor.
+  Turning it off removes the file. The check shows whether it is on.
+
+On release day of a critical PHP security release: wait until the PHP repository has the new packages (the
+check lists them as pending PHP updates after the next `apt update`; **Update PHP** refreshes the lists itself),
+then click **Update PHP on all servers**.
 
 ## Where to see it
 
@@ -39,7 +66,8 @@ the `php -v` version.
 ## Safety
 
 The check is read-only. It runs as Vito's SSH user without `sudo`, does not run `apt update`, and writes nothing
-to the server. Missing software is skipped. The plugin has no migrations, no settings and makes no network calls
+to the server. **Update PHP** and **Nightly PHP updates** do change the server and use `sudo`; they only run when
+someone with update rights on the server starts them. Missing software is skipped. The plugin has no migrations, no settings and makes no network calls
 from Vito.
 
 ## Installation
