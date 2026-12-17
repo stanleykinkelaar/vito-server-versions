@@ -16,13 +16,12 @@ use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
- * Scheduled every minute by the plugin. Only servers with PHP release watch turned on are polled:
- * every ten minutes normally, every minute during a planned PHP release. Once an hour it reads
- * php.net's news feed and plans an announced security release.
+ * Scheduled every minute by the plugin. Once an hour it reads php.net's news feed and plans an announced
+ * security release. During a planned release it polls every server with PHP release watch on.
  */
 class WatchPhpCommand extends Command
 {
-    protected $signature = 'server-versions:watch-php {--force : Poll now, even when no poll is due}';
+    protected $signature = 'server-versions:watch-php {--force : Poll now, even without a planned release}';
 
     protected $description = 'Start Update PHP on servers whose PHP repository has new packages (PHP release watch)';
 
@@ -42,13 +41,15 @@ class WatchPhpCommand extends Command
 
         $this->readFeed($servers, $now);
 
-        if (! $this->option('force') && ! PhpRelease::active($now) && $now->minute % 10 !== 0) {
+        $force = (bool) $this->option('force');
+
+        if (! $force && ! PhpRelease::active($now)) {
             return self::SUCCESS;
         }
 
         foreach ($servers as $server) {
             try {
-                $this->line($server->name.': '.PhpWatch::check($server, $now));
+                $this->line($server->name.': '.PhpWatch::check($server, $now, $force));
             } catch (Throwable $e) {
                 // An unreachable server must not stop the others; the next poll tries again.
                 report($e);
@@ -83,7 +84,7 @@ class WatchPhpCommand extends Command
 
         $starts = PhpRelease::starts($plan);
         $message = 'PHP release planned from php.net: '.$plan['title'].', '.$starts->format('l j F Y').' '.$plan['from'].'–'.$plan['until'].' '.$plan['timezone']
-            .'. From then until '.PhpRelease::FOLLOW_UP_HOURS.' hours after, Vito checks for new PHP packages every minute and installs them on '
+            .'. From then until '.PhpRelease::FOLLOW_UP_HOURS.' hours after, Vito checks for the new PHP packages every minute and installs them on '
             .$servers->pluck('name')->implode(', ').'.';
 
         $this->line($message);

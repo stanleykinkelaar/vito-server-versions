@@ -7,6 +7,7 @@ use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\PhpWatchAction;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Console\WatchPhpCommand;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Jobs\UpdatePhpJob;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Plugin;
+use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Support\PhpRelease;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Support\PhpWatch;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
@@ -33,24 +34,31 @@ beforeEach(function () {
         View::addNamespace($name, $path);
     }
 
-    // 2026-12-17 15:40 in Amsterdam.
+    // Today's release is planned; 14:40 UTC is within the slot's follow-up.
+    PhpRelease::plan(['date' => '2026-12-17', 'from' => '14:00', 'until' => '14:30', 'timezone' => 'UTC']);
     $this->now = CarbonImmutable::parse('2026-12-17 14:40:00', 'UTC');
+    $this->travelTo($this->now);
 });
 
-function enableWatch(TestCase $test, string $from = '07:00', string $until = '23:00'): void
+function enableWatch(TestCase $test): void
 {
-    PhpWatch::save($test->server, ['enabled' => true, 'from' => $from, 'until' => $until, 'timezone' => 'Europe/Amsterdam']);
+    PhpWatch::save($test->server, true);
 }
 
-test('new php packages within the window start update php once', function () {
+test('new php packages during a planned release start update php, then the server is left alone for ten minutes', function () {
     SSH::fake(WATCH_FOUND);
     Bus::fake([UpdatePhpJob::class]);
     enableWatch($this);
 
-    expect(PhpWatch::check($this->server, $this->now))->toBe('started')
-        ->and(PhpWatch::check($this->server, $this->now->addMinutes(10)))->toBe('cooldown');
+    expect(PhpWatch::check($this->server, $this->now))->toBe('started');
 
-    Bus::assertDispatchedTimes(UpdatePhpJob::class, 1);
+    $this->travelTo($this->now->addMinutes(5));
+    expect(PhpWatch::check($this->server, $this->now->addMinutes(5)))->toBe('cooldown');
+
+    $this->travelTo($this->now->addMinutes(11));
+    expect(PhpWatch::check($this->server, $this->now->addMinutes(11)))->toBe('started');
+
+    Bus::assertDispatchedTimes(UpdatePhpJob::class, 2);
     SSH::assertExecutedContains('Dir::Etc::sourceparts');
     $this->assertDatabaseHas('server_logs', ['server_id' => $this->server->id, 'type' => PhpWatch::LOG_TYPE]);
     expect(PhpWatch::last($this->server)['result'])->toBe('started');
@@ -67,26 +75,19 @@ test('a poll without new packages starts nothing and writes no server log', func
     $this->assertDatabaseCount('server_logs', 0);
 });
 
-test('outside the window or when off the server is not polled', function () {
-    SSH::fake(WATCH_FOUND);
+test('without a planned release or when off the server is not polled, unless forced', function () {
+    SSH::fake(WATCH_NONE);
     Bus::fake([UpdatePhpJob::class]);
 
     expect(PhpWatch::check($this->server, $this->now))->toBe('disabled');
 
-    enableWatch($this, '07:00', '15:00');
-    expect(PhpWatch::check($this->server, $this->now))->toBe('outside-window');
-
-    Bus::assertNotDispatched(UpdatePhpJob::class);
+    enableWatch($this);
+    PhpRelease::cancel();
+    expect(PhpWatch::check($this->server, $this->now))->toBe('no-release');
     SSH::assertNotExecutedContains('apt-get update');
-});
 
-test('the window can run past midnight and is read in its own timezone', function () {
-    $window = ['enabled' => true, 'from' => '22:00', 'until' => '06:00', 'timezone' => 'Europe/Amsterdam'];
-
-    expect(PhpWatch::inWindow($window, CarbonImmutable::parse('2026-12-17 21:30', 'UTC')))->toBeTrue() // 22:30
-        ->and(PhpWatch::inWindow($window, CarbonImmutable::parse('2026-12-17 04:00', 'UTC')))->toBeTrue() // 05:00
-        ->and(PhpWatch::inWindow($window, CarbonImmutable::parse('2026-12-17 05:00', 'UTC')))->toBeFalse() // 06:00
-        ->and(PhpWatch::inWindow([...$window, 'from' => '00:00', 'until' => '00:00'], CarbonImmutable::parse('2026-12-17 12:00', 'UTC')))->toBeTrue();
+    expect(PhpWatch::check($this->server, $this->now, force: true))->toBe('none');
+    SSH::assertExecutedContains('apt-get update');
 });
 
 test('a busy apt or a server without the php repository is reported, not updated', function () {
@@ -127,23 +128,28 @@ test('the watch is scheduled every minute, once', function () {
         ->and($events->first()->expression)->toBe('* * * * *');
 });
 
-test('the php release watch action saves the window and validates it', function () {
+test('the php release watch action turns it on and off', function () {
     $url = route('server-features.action', ['server' => $this->server, 'feature' => 'server-versions', 'action' => 'php-watch']);
 
     $this->actingAs($this->user)
-        ->post($url, ['enabled' => '1', 'from' => '08:00', 'until' => '22:30', 'timezone' => 'Europe/Amsterdam'])
-        ->assertSessionHas('success', 'PHP release watch is on for '.$this->server->name.', between 08:00 and 22:30 (Europe/Amsterdam).');
+        ->post($url, ['enabled' => '1'])
+        ->assertSessionHas('success', 'PHP release watch is on for '.$this->server->name.'. Announced PHP releases are installed as soon as they are out.');
 
-    expect(PhpWatch::settings($this->server->refresh()))->toBe(['enabled' => true, 'from' => '08:00', 'until' => '22:30', 'timezone' => 'Europe/Amsterdam']);
-
-    $this->actingAs($this->user)
-        ->post($url, ['enabled' => '1', 'from' => '8', 'until' => '22:30', 'timezone' => 'Mars/Base'])
-        ->assertSessionHas('error');
-
-    expect(PhpWatch::settings($this->server->refresh())['from'])->toBe('08:00');
+    expect(PhpWatch::settings($this->server->refresh()))->toBe(['enabled' => true]);
 
     $form = collect((new PhpWatchAction($this->server))->form()->toArray());
-    expect($form->firstWhere('name', 'about')['label'])->toBe('On, between 08:00 and 22:30 (Europe/Amsterdam)');
+    expect($form->firstWhere('name', 'about')['label'])->toBe('On')
+        ->and($form->firstWhere('name', 'about')['description'])->toContain('Next planned release: Thursday 17 December 2026, 14:00–14:30 UTC.');
+
+    $this->actingAs($this->user)->post($url, [])->assertSessionHas('success', 'PHP release watch is off for '.$this->server->name.'.');
+
+    expect(PhpWatch::settings($this->server->refresh()))->toBe(['enabled' => false]);
+});
+
+test('a daily window saved by an older version is ignored', function () {
+    $this->server->jsonUpdate('feature_data', 'server-versions', ['php_watch' => ['enabled' => true, 'from' => '15:00', 'until' => '18:00', 'timezone' => 'Europe/Amsterdam']]);
+
+    expect(PhpWatch::settings($this->server->refresh()))->toBe(['enabled' => true]);
 });
 
 test('turning the watch on keeps the server\'s other feature data', function () {

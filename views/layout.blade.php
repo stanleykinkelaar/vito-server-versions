@@ -69,7 +69,11 @@
         .form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-top: 12px; }
         .form-row label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
         .form-row input { height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--fg); font: inherit; }
-        .card .body p { margin: 0 0 6px; }
+        .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+        .steps > div { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+        .steps h3 { font-size: 14px; font-weight: 600; margin: 0 0 6px; }
+        .steps p { margin: 0 0 8px; }
+        details summary { cursor: pointer; color: var(--primary); font-size: 13px; }
     </style>
 </head>
 <body>
