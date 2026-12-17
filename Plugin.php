@@ -84,6 +84,10 @@ class Plugin extends AbstractPlugin
                         ->name('server-versions.show');
                     Route::post('/installed-versions/update-php', [VersionsPage::class, 'updatePhp'])
                         ->name('server-versions.update-php');
+                    Route::post('/installed-versions/php-release', [VersionsPage::class, 'planRelease'])
+                        ->name('server-versions.php-release');
+                    Route::delete('/installed-versions/php-release', [VersionsPage::class, 'cancelRelease'])
+                        ->name('server-versions.php-release.cancel');
                 });
 
                 // Names given after a route is added are only indexed on refresh, and Route::has() reads that index.
@@ -108,7 +112,8 @@ class Plugin extends AbstractPlugin
 
         $add = function (Schedule $schedule): void {
             $schedule->command('server-versions:watch-php')
-                ->everyTenMinutes()
+                // The command itself polls every ten minutes, or every minute during a planned PHP release.
+                ->everyMinute()
                 ->withoutOverlapping(30)
                 // SSH polls must not hold up Vito's own every-minute tasks such as backups.
                 ->runInBackground();
