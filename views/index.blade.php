@@ -31,6 +31,68 @@
         @endif
     </header>
 
+    @if ($canUpdatePhp)
+        <div class="card">
+            <h2>
+                Planned PHP release
+                @if ($releaseActive)
+                    <span class="badge ok">watching every minute</span>
+                @elseif ($release)
+                    <span class="badge">planned</span>
+                @endif
+            </h2>
+            <div class="body">
+                @if ($release)
+                    <p>
+                        <strong>{{ $releaseStarts->format('l j F Y') }}, {{ $release['from'] }}–{{ $release['until'] }} {{ $release['timezone'] }}</strong>
+                        @if ($release['timezone'] !== $localTimezone)
+                            <span class="muted">({{ $releaseStarts->setTimezone($localTimezone)->format('H:i') }} {{ $localTimezone }})</span>
+                        @endif
+                        ·
+                        @if ($release['source'] === 'php.net' && $release['url'])
+                            <a href="{{ $release['url'] }}" target="_blank" rel="noopener">{{ $release['title'] ?? 'php.net announcement' }}</a>
+                        @else
+                            <span class="muted">planned by hand</span>
+                        @endif
+                    </p>
+                    <p class="muted">
+                        From {{ $releaseStarts->setTimezone($localTimezone)->format('D H:i') }} until {{ $releaseEnds->setTimezone($localTimezone)->format('D H:i') }} ({{ $localTimezone }})
+                        Vito checks the PHP repository every minute and starts Update PHP as soon as the new packages are in,
+                        @if ($watched !== [])
+                            on {{ implode(', ', $watched) }}.
+                        @else
+                            but no server has PHP release watch on. Turn it on under Features › Installed versions › PHP release watch.
+                        @endif
+                    </p>
+                    <form method="POST" action="{{ url('/installed-versions/php-release') }}" data-busy="Cancelling…" data-confirm="Cancel the planned PHP release?">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="button small">Cancel</button>
+                    </form>
+                @else
+                    <p class="muted">
+                        None planned. Vito reads php.net's news every hour and plans an announced security release by itself.
+                        You can also plan one here: from the start of the slot until {{ \App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Support\PhpRelease::FOLLOW_UP_HOURS }} hours after it, Vito checks for new PHP packages every
+                        minute instead of every ten and installs them straight away
+                        @if ($watched !== [])
+                            on {{ implode(', ', $watched) }}.
+                        @else
+                            on servers with PHP release watch on (none yet).
+                        @endif
+                    </p>
+                    <form method="POST" action="{{ url('/installed-versions/php-release') }}" class="form-row">
+                        @csrf
+                        <label>Date <input type="date" name="date" required value="{{ now()->format('Y-m-d') }}"></label>
+                        <label>From <input type="time" name="from" required value="14:00"></label>
+                        <label>Until <input type="time" name="until" required value="14:30"></label>
+                        <label>Timezone <input type="text" name="timezone" required value="UTC" size="16"></label>
+                        <button type="submit" class="button">Plan</button>
+                    </form>
+                @endif
+            </div>
+        </div>
+    @endif
+
     <div class="card">
         @if ($servers->isEmpty())
             <div class="empty">This project has no servers.</div>

@@ -13,6 +13,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use Tests\TestCase;
@@ -24,6 +25,7 @@ const WATCH_NONE = "== PHP repository\nfound\n== Upgradable\n";
 
 beforeEach(function () {
     Storage::fake(config('core.logs_disk'));
+    Storage::fake('local');
 
     (new Plugin)->boot();
 
@@ -105,6 +107,7 @@ test('the command polls only servers with the watch on', function () {
     expect(RegisterCommand::get())->toContain(WatchPhpCommand::class);
     $this->app[ConsoleKernel::class]->registerCommand($this->app->make(WatchPhpCommand::class));
 
+    Http::fake(['*' => Http::response('<feed xmlns="http://www.w3.org/2005/Atom"/>')]);
     SSH::fake(WATCH_NONE);
     $this->travelTo($this->now);
     enableWatch($this);
@@ -114,14 +117,14 @@ test('the command polls only servers with the watch on', function () {
         ->assertSuccessful();
 });
 
-test('the watch is scheduled every ten minutes, once', function () {
+test('the watch is scheduled every minute, once', function () {
     (new Plugin)->boot();
 
     $events = collect(app(Schedule::class)->events())
         ->filter(fn ($event): bool => str_contains($event->command ?? '', 'server-versions:watch-php'));
 
     expect($events)->toHaveCount(1)
-        ->and($events->first()->expression)->toBe('*/10 * * * *');
+        ->and($events->first()->expression)->toBe('* * * * *');
 });
 
 test('the php release watch action saves the window and validates it', function () {

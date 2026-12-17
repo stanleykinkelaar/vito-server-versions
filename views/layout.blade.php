@@ -66,6 +66,10 @@
         .notice.danger { background: var(--danger-bg); color: var(--danger-fg); border-color: transparent; }
         .notice pre { margin: 8px 0 0; white-space: pre-wrap; font-size: 12px; }
         .empty { padding: 32px 16px; text-align: center; color: var(--muted); }
+        .form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-top: 12px; }
+        .form-row label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+        .form-row input { height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--fg); font: inherit; }
+        .card .body p { margin: 0 0 6px; }
     </style>
 </head>
 <body>
