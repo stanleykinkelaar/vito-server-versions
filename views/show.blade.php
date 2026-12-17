@@ -83,6 +83,11 @@
                         <dd>
                             @if ($watch['enabled'])
                                 <span class="badge ok">on</span> {{ $watch['from'] }}–{{ $watch['until'] }} <span class="muted">{{ $watch['timezone'] }}</span>
+                                @if ($releaseActive)
+                                    <div class="muted" style="font-size: 12px; font-weight: 400">Planned PHP release: checking every minute</div>
+                                @elseif ($release)
+                                    <div class="muted" style="font-size: 12px; font-weight: 400">Planned PHP release {{ $release['date'] }} {{ $release['from'] }}–{{ $release['until'] }} {{ $release['timezone'] }}</div>
+                                @endif
                             @else
                                 <span class="badge">off</span>
                                 <div class="muted" style="font-size: 12px; font-weight: 400">Features › Installed versions › PHP release watch</div>

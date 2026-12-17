@@ -42,7 +42,7 @@ class PhpWatchAction extends Action
             ->label($settings['enabled']
                 ? 'On, between '.$settings['from'].' and '.$settings['until'].' ('.$settings['timezone'].')'
                 : 'Off')
-            ->description('Every ten minutes Vito refreshes only the PHP repository\'s package list on this server. When new PHP packages appear within the time window, it starts Update PHP by itself (once per hour at most) and logs it as "'.PhpWatch::LOG_TYPE.'". Outside the window, Nightly PHP updates picks the release up. '
+            ->description('Every ten minutes Vito refreshes only the PHP repository\'s package list on this server. When new PHP packages appear within the time window, it starts Update PHP by itself (once per hour at most) and logs it as "'.PhpWatch::LOG_TYPE.'". Outside the window, Nightly PHP updates picks the release up. During a planned PHP release (php.net announcements are planned by themselves; see Installed versions) Vito checks every minute and ignores the window. '
                 .($last ? 'Last poll '.CarbonImmutable::parse($last['at'])->diffForHumans().': '.$last['result'].'. ' : ''));
 
         return DynamicForm::make([

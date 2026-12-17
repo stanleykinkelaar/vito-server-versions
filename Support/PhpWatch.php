@@ -16,6 +16,7 @@ use Throwable;
 /**
  * Polls the PHP repository on a server and starts Update PHP as soon as new PHP packages appear,
  * within a daily time window. Outside the window nothing happens; Nightly PHP updates covers that.
+ * During a planned PHP release (see PhpRelease) the daily window does not apply.
  *
  * Settings live in the server's feature_data, so they need no migration.
  */
@@ -25,6 +26,9 @@ final class PhpWatch
 
     /** After starting an update, the watch leaves the server alone this long, so one release starts one update. */
     private const int COOLDOWN_SECONDS = 3600;
+
+    /** During a planned release the next batch of packages (other PHP versions, extensions) should follow soon. */
+    private const int RELEASE_COOLDOWN_SECONDS = 600;
 
     /**
      * @return array{enabled: bool, from: string, until: string, timezone: string}
@@ -76,11 +80,12 @@ final class PhpWatch
     {
         $now ??= CarbonImmutable::now();
         $settings = self::settings($server);
+        $release = PhpRelease::active($now);
 
         if (! $settings['enabled']) {
             return 'disabled';
         }
-        if (! self::inWindow($settings, $now)) {
+        if (! $release && ! self::inWindow($settings, $now)) {
             return 'outside-window';
         }
         if (Cache::has(self::cooldownKey($server))) {
@@ -90,7 +95,7 @@ final class PhpWatch
         /** @var view-string $script */
         $script = 'vito-server-versions::php-watch';
 
-        // No log type: a poll every ten minutes would bury the server's logs. Only a find is logged.
+        // No log type: a poll every few minutes would bury the server's logs. Only a find is logged.
         $output = $server->ssh()->exec(view($script), timeout: 120);
 
         $result = match (true) {
@@ -104,7 +109,7 @@ final class PhpWatch
             $result = $packages === [] ? 'none' : 'started';
 
             if ($packages !== []) {
-                self::start($server, $packages);
+                self::start($server, $packages, $release);
             }
         }
 
@@ -136,13 +141,13 @@ final class PhpWatch
     /**
      * @param  array<int, string>  $packages
      */
-    private static function start(Server $server, array $packages): void
+    private static function start(Server $server, array $packages, bool $release): void
     {
-        Cache::put(self::cooldownKey($server), true, self::COOLDOWN_SECONDS);
+        Cache::put(self::cooldownKey($server), true, $release ? self::RELEASE_COOLDOWN_SECONDS : self::COOLDOWN_SECONDS);
 
         $message = 'New PHP packages on '.$server->name.': '.implode(', ', array_slice($packages, 0, 8))
             .(count($packages) > 8 ? ' (+'.(count($packages) - 8).' more)' : '')
-            .'. Update PHP started automatically by the PHP release watch.';
+            .'. Update PHP started automatically by the PHP release watch'.($release ? ' during the planned PHP release' : '').'.';
 
         ServerLog::log($server, self::LOG_TYPE, $message);
 

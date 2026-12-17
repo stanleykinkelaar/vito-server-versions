@@ -38,17 +38,26 @@ upgrades: those only trust the Ubuntu archive. The plugin adds two actions for t
   PHP-FPM restarts by itself when its package is upgraded and needrestart restarts services such as Supervisor.
   Turning it off removes the file. The check shows whether it is on.
 
-- **PHP release watch** (**Server > Features > Installed versions > PHP release watch**). Every ten minutes Vito's
-  scheduler runs `server-versions:watch-php`, which polls each server that has it on: it refreshes only the PHP
-  repository's package list (one small request) and, when new PHP packages appear within the server's time window
-  (default 07:00–23:00 Europe/Amsterdam), starts **Update PHP** by itself, at most once an hour per server. A find is
-  logged as `server-versions-php-watch` and sent to the project's notification channels; empty polls leave no log.
-  Outside the window nothing is polled and Nightly PHP updates picks the release up. Settings are stored in the
-  server's `feature_data`, so the plugin still needs no migration.
+- **PHP release watch** (**Server > Features > Installed versions > PHP release watch**). Vito's scheduler runs
+  `server-versions:watch-php` every minute; every ten minutes it polls each server that has the watch on: it
+  refreshes only the PHP repository's package list (one small request) and, when new PHP packages appear within the
+  server's time window (default 07:00–23:00 Europe/Amsterdam), starts **Update PHP** by itself, at most once an hour
+  per server. A find is logged as `server-versions-php-watch` and sent to the project's notification channels; empty
+  polls leave no log. Outside the window nothing is polled and Nightly PHP updates picks the release up. Settings are
+  stored in the server's `feature_data`, so the plugin still needs no migration.
+- **Planned PHP release** (on `/installed-versions`). PHP announces its security releases a day ahead with a date and
+  a time slot, e.g. *"scheduled for Thursday, 17 December 2026, between 14:00 and 14:30 UTC"*. Once an hour the watch
+  reads [php.net's news feed](https://www.php.net/feed.atom) and plans such an announcement by itself; you can also
+  plan or cancel one by hand. From the start of the slot until 6 hours after it, servers with the watch on are
+  polled every minute, regardless of their daily window, and the pause after an update is ten minutes instead of an
+  hour, so packages that arrive later (another PHP version, an extension) follow quickly. There is one plan for all
+  servers, stored in `storage/app/server-versions/php-release.json`. A plan from php.net is sent to the notification
+  channels too.
 
-On release day of a critical PHP security release, with PHP release watch on there is nothing to do: the update
-starts within ten minutes of the PHP repository publishing the packages. Without it, wait until the repository
-has them and click **Update PHP on all servers** (it refreshes the package lists itself).
+On release day of a critical PHP security release, with PHP release watch on there is nothing to do: the release is
+planned from php.net's announcement, and the update starts within a minute of the PHP repository publishing the
+packages. Without the watch, wait until the repository has them and click **Update PHP on all servers** (it
+refreshes the package lists itself).
 
 ## Where to see it
 
