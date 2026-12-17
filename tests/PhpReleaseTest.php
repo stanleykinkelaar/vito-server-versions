@@ -3,14 +3,12 @@
 use App\Facades\SSH;
 use App\Plugins\RegisterViews;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Console\WatchPhpCommand;
-use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Jobs\UpdatePhpJob;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Plugin;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Support\PhpRelease;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Support\PhpWatch;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
@@ -18,7 +16,6 @@ use Tests\TestCase;
 
 uses(TestCase::class, RefreshDatabase::class);
 
-const RELEASE_FOUND = "== PHP repository\nfound\n== Upgradable\nphp8.5-fpm/resolute 8.5.14-1+debsuryorg26.04.1+1 amd64 [upgradable from: 8.5.13-5+debsuryorg26.04.1+1]\n";
 const RELEASE_NONE = "== PHP repository\nfound\n== Upgradable\n";
 
 beforeEach(function () {
@@ -35,9 +32,9 @@ beforeEach(function () {
     $this->plan = ['date' => '2026-12-17', 'from' => '14:00', 'until' => '14:30', 'timezone' => 'UTC'];
 });
 
-function watchOn(TestCase $test, string $from = '07:00', string $until = '09:00'): void
+function watchOn(TestCase $test): void
 {
-    PhpWatch::save($test->server, ['enabled' => true, 'from' => $from, 'until' => $until, 'timezone' => 'Europe/Amsterdam']);
+    PhpWatch::save($test->server, true);
 }
 
 function runWatch(): void
@@ -65,43 +62,22 @@ test('fast polling runs from the start of the slot until the follow-up hours are
         ->and(PhpRelease::ends([...$this->plan, 'from' => '23:30', 'until' => '00:30'])->toDateTimeString())->toBe('2026-12-18 06:30:00');
 });
 
-test('during a planned release the daily window does not apply and the pause after an update is short', function () {
-    SSH::fake(RELEASE_FOUND);
-    Bus::fake([UpdatePhpJob::class]);
-    watchOn($this); // 07:00–09:00 Amsterdam, so 15:05 Amsterdam is outside it.
-
-    $now = CarbonImmutable::parse('2026-12-17 14:05', 'UTC');
-    $this->travelTo($now);
-    expect(PhpWatch::check($this->server, $now))->toBe('outside-window');
-
-    PhpRelease::plan($this->plan);
-    expect(PhpWatch::check($this->server, $now))->toBe('started');
-
-    $this->travelTo($now->addMinutes(5));
-    expect(PhpWatch::check($this->server, $now->addMinutes(5)))->toBe('cooldown');
-
-    $this->travelTo($now->addMinutes(11));
-    expect(PhpWatch::check($this->server, $now->addMinutes(11)))->toBe('started');
-
-    Bus::assertDispatchedTimes(UpdatePhpJob::class, 2);
-    $this->assertDatabaseHas('server_logs', ['server_id' => $this->server->id, 'type' => PhpWatch::LOG_TYPE]);
-});
-
-test('the command polls every ten minutes, and every minute during a planned release', function () {
+test('the command polls the servers only during a planned release, unless forced', function () {
     runWatch();
     Http::fake([PhpRelease::FEED => Http::response('<feed xmlns="http://www.w3.org/2005/Atom"/>')]);
     SSH::fake(RELEASE_NONE);
-    watchOn($this, '00:00', '00:00');
-
-    $this->travelTo(CarbonImmutable::parse('2026-12-17 13:01', 'UTC'));
-    $this->artisan('server-versions:watch-php')->doesntExpectOutput($this->server->name.': none')->assertSuccessful();
-
-    $this->travelTo(CarbonImmutable::parse('2026-12-17 13:10', 'UTC'));
-    $this->artisan('server-versions:watch-php')->expectsOutput($this->server->name.': none')->assertSuccessful();
-
+    watchOn($this);
     PhpRelease::plan($this->plan);
+
+    $this->travelTo(CarbonImmutable::parse('2026-12-17 13:50', 'UTC'));
+    $this->artisan('server-versions:watch-php')->doesntExpectOutput($this->server->name.': none')->assertSuccessful();
+    $this->artisan('server-versions:watch-php --force')->expectsOutput($this->server->name.': none')->assertSuccessful();
+
     $this->travelTo(CarbonImmutable::parse('2026-12-17 14:01', 'UTC'));
     $this->artisan('server-versions:watch-php')->expectsOutput($this->server->name.': none')->assertSuccessful();
+
+    $this->travelTo(CarbonImmutable::parse('2026-12-17 20:31', 'UTC'));
+    $this->artisan('server-versions:watch-php')->doesntExpectOutput($this->server->name.': none')->assertSuccessful();
 });
 
 test('an announced security release on php.net is planned once and the channels are told', function () {
@@ -132,7 +108,7 @@ test('an announcement that is over plans nothing', function () {
     expect(PhpRelease::readFeed(CarbonImmutable::parse('2026-12-18 12:00', 'UTC')))->toBeNull();
 });
 
-test('php.net being down plans nothing and polling goes on', function () {
+test('php.net being down plans nothing', function () {
     runWatch();
     Http::fake([PhpRelease::FEED => Http::response('', 503)]);
     SSH::fake(RELEASE_NONE);
@@ -143,9 +119,18 @@ test('php.net being down plans nothing and polling goes on', function () {
     expect(PhpRelease::planned())->toBeNull();
 });
 
-test('a release is planned and cancelled from the overview page', function () {
+test('the overview explains how php updates work and plans and cancels a release', function () {
     $this->travelTo(CarbonImmutable::parse('2026-12-17 08:00', 'UTC'));
+    $this->user->update(['timezone' => 'Europe/Amsterdam']);
     watchOn($this);
+
+    $this->actingAs($this->user)
+        ->get(route('server-versions.index'))
+        ->assertOk()
+        ->assertSee('How PHP updates work')
+        ->assertSee('No release is announced at the moment.')
+        ->assertSee('Plan one by hand')
+        ->assertSee('Installs on: '.$this->server->name.'.', false);
 
     $this->actingAs($this->user)
         ->post(route('server-versions.php-release'), [...$this->plan])
@@ -156,9 +141,9 @@ test('a release is planned and cancelled from the overview page', function () {
     $this->actingAs($this->user)
         ->get(route('server-versions.index'))
         ->assertOk()
-        ->assertSee('Thursday 17 December 2026, 14:00–14:30 UTC')
-        ->assertSee('(15:00 Europe/Amsterdam)')
-        ->assertSee('on '.$this->server->name.'.', false);
+        ->assertSee('Next: Thursday 17 December 2026, 14:00–14:30 UTC')
+        ->assertSee('(15:00–21:30 Europe/Amsterdam, including the follow-up)')
+        ->assertSee('Cancel this release');
 
     $this->actingAs($this->user)
         ->post(route('server-versions.php-release'), [...$this->plan, 'date' => '2026-12-16'])

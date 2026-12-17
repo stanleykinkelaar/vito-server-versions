@@ -14,79 +14,53 @@ use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
- * Polls the PHP repository on a server and starts Update PHP as soon as new PHP packages appear,
- * within a daily time window. Outside the window nothing happens; Nightly PHP updates covers that.
- * During a planned PHP release (see PhpRelease) the daily window does not apply.
+ * Installs announced PHP releases as soon as they are out. During a planned PHP release (see PhpRelease,
+ * planned from php.net's announcements) it polls the PHP repository on each server that has it on, every
+ * minute, and starts Update PHP as soon as new PHP packages appear. Outside a planned release it does
+ * nothing; Nightly PHP updates picks up everything else.
  *
- * Settings live in the server's feature_data, so they need no migration.
+ * The setting lives in the server's feature_data, so it needs no migration.
  */
 final class PhpWatch
 {
     public const string LOG_TYPE = 'server-versions-php-watch';
 
-    /** After starting an update, the watch leaves the server alone this long, so one release starts one update. */
-    private const int COOLDOWN_SECONDS = 3600;
-
-    /** During a planned release the next batch of packages (other PHP versions, extensions) should follow soon. */
-    private const int RELEASE_COOLDOWN_SECONDS = 600;
+    /** After starting an update the server is left alone this long, so the update can finish; packages that arrive later follow after it. */
+    private const int COOLDOWN_SECONDS = 600;
 
     /**
-     * @return array{enabled: bool, from: string, until: string, timezone: string}
+     * Versions up to 0.4 also stored a daily time window; planned releases replaced it, so it is ignored.
+     *
+     * @return array{enabled: bool}
      */
     public static function settings(Server $server): array
     {
         $saved = $server->feature_data['server-versions']['php_watch'] ?? [];
 
-        return [
-            'enabled' => (bool) ($saved['enabled'] ?? false),
-            'from' => (string) ($saved['from'] ?? '07:00'),
-            'until' => (string) ($saved['until'] ?? '23:00'),
-            'timezone' => (string) ($saved['timezone'] ?? 'Europe/Amsterdam'),
-        ];
+        return ['enabled' => (bool) ($saved['enabled'] ?? false)];
     }
 
-    /**
-     * @param  array{enabled: bool, from: string, until: string, timezone: string}  $settings
-     */
-    public static function save(Server $server, array $settings): void
+    public static function save(Server $server, bool $enabled): void
     {
         $data = $server->feature_data ?? [];
-        $data['server-versions']['php_watch'] = $settings;
+        $data['server-versions']['php_watch'] = ['enabled' => $enabled];
         $server->feature_data = $data;
         $server->save();
     }
 
     /**
-     * @param  array{enabled: bool, from: string, until: string, timezone: string}  $settings
+     * Checks one server and returns what happened: disabled, no-release, cooldown, no-repository, busy, none or started.
+     * With $force it polls outside a planned release too.
      */
-    public static function inWindow(array $settings, CarbonImmutable $now): bool
-    {
-        $time = $now->setTimezone($settings['timezone'])->format('H:i');
-
-        if ($settings['from'] === $settings['until']) {
-            return true;
-        }
-
-        // A window such as 22:00–06:00 runs past midnight.
-        return $settings['from'] < $settings['until']
-            ? $time >= $settings['from'] && $time < $settings['until']
-            : $time >= $settings['from'] || $time < $settings['until'];
-    }
-
-    /**
-     * Checks one server and returns what happened: disabled, outside-window, cooldown, no-repository, busy, none or started.
-     */
-    public static function check(Server $server, ?CarbonImmutable $now = null): string
+    public static function check(Server $server, ?CarbonImmutable $now = null, bool $force = false): string
     {
         $now ??= CarbonImmutable::now();
-        $settings = self::settings($server);
-        $release = PhpRelease::active($now);
 
-        if (! $settings['enabled']) {
+        if (! self::settings($server)['enabled']) {
             return 'disabled';
         }
-        if (! $release && ! self::inWindow($settings, $now)) {
-            return 'outside-window';
+        if (! $force && ! PhpRelease::active($now)) {
+            return 'no-release';
         }
         if (Cache::has(self::cooldownKey($server))) {
             return 'cooldown';
@@ -95,7 +69,7 @@ final class PhpWatch
         /** @var view-string $script */
         $script = 'vito-server-versions::php-watch';
 
-        // No log type: a poll every few minutes would bury the server's logs. Only a find is logged.
+        // No log type: a poll every minute would bury the server's logs. Only a find is logged.
         $output = $server->ssh()->exec(view($script), timeout: 120);
 
         $result = match (true) {
@@ -109,7 +83,7 @@ final class PhpWatch
             $result = $packages === [] ? 'none' : 'started';
 
             if ($packages !== []) {
-                self::start($server, $packages, $release);
+                self::start($server, $packages);
             }
         }
 
@@ -141,13 +115,13 @@ final class PhpWatch
     /**
      * @param  array<int, string>  $packages
      */
-    private static function start(Server $server, array $packages, bool $release): void
+    private static function start(Server $server, array $packages): void
     {
-        Cache::put(self::cooldownKey($server), true, $release ? self::RELEASE_COOLDOWN_SECONDS : self::COOLDOWN_SECONDS);
+        Cache::put(self::cooldownKey($server), true, self::COOLDOWN_SECONDS);
 
         $message = 'New PHP packages on '.$server->name.': '.implode(', ', array_slice($packages, 0, 8))
             .(count($packages) > 8 ? ' (+'.(count($packages) - 8).' more)' : '')
-            .'. Update PHP started automatically by the PHP release watch'.($release ? ' during the planned PHP release' : '').'.';
+            .'. Update PHP started automatically by the PHP release watch.';
 
         ServerLog::log($server, self::LOG_TYPE, $message);
 

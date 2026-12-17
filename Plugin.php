@@ -112,7 +112,7 @@ class Plugin extends AbstractPlugin
 
         $add = function (Schedule $schedule): void {
             $schedule->command('server-versions:watch-php')
-                // The command itself polls every ten minutes, or every minute during a planned PHP release.
+                // The command reads php.net once an hour and polls the servers only during a planned PHP release.
                 ->everyMinute()
                 ->withoutOverlapping(30)
                 // SSH polls must not hold up Vito's own every-minute tasks such as backups.

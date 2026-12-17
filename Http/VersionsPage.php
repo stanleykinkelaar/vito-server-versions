@@ -51,8 +51,11 @@ class VersionsPage
             'releaseStarts' => $release ? PhpRelease::starts($release) : null,
             'releaseEnds' => $release ? PhpRelease::ends($release) : null,
             'releaseActive' => PhpRelease::active(),
+            'followUpHours' => PhpRelease::FOLLOW_UP_HOURS,
+            'phpServers' => $servers->filter(fn (array $row): bool => $row['hasPhp'])->pluck('server.name')->values()->all(),
             'watched' => $servers->filter(fn (array $row): bool => $row['hasPhp'] && $row['watch']['enabled'])->pluck('server.name')->values()->all(),
-            'localTimezone' => $servers->pluck('watch.timezone')->first() ?? 'Europe/Amsterdam',
+            'nightly' => $servers->filter(fn (array $row): bool => $row['hasPhp'] && $row['report']?->nightlyPhp === 'on')->pluck('server.name')->values()->all(),
+            'localTimezone' => $user->timezone ?: 'UTC',
         ]);
     }
 
@@ -97,7 +100,7 @@ class VersionsPage
 
         PhpRelease::cancel();
 
-        return back()->with('success', 'Planned PHP release cancelled. PHP release watch goes back to its daily window.');
+        return back()->with('success', 'Planned PHP release cancelled. Nightly PHP updates still picks it up.');
     }
 
     private function canPlan(Request $request): bool

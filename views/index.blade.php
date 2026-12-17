@@ -31,64 +31,94 @@
         @endif
     </header>
 
-    @if ($canUpdatePhp)
+    @if ($phpServers !== [])
         <div class="card">
-            <h2>
-                Planned PHP release
-                @if ($releaseActive)
-                    <span class="badge ok">watching every minute</span>
-                @elseif ($release)
-                    <span class="badge">planned</span>
-                @endif
-            </h2>
-            <div class="body">
-                @if ($release)
+            <h2>How PHP updates work</h2>
+            <div class="steps">
+                <div>
+                    <h3>
+                        1. Announced security releases
+                        @if ($releaseActive)
+                            <span class="badge ok">checking every minute</span>
+                        @elseif ($release)
+                            <span class="badge">planned</span>
+                        @endif
+                    </h3>
                     <p>
-                        <strong>{{ $releaseStarts->format('l j F Y') }}, {{ $release['from'] }}–{{ $release['until'] }} {{ $release['timezone'] }}</strong>
-                        @if ($release['timezone'] !== $localTimezone)
-                            <span class="muted">({{ $releaseStarts->setTimezone($localTimezone)->format('H:i') }} {{ $localTimezone }})</span>
-                        @endif
-                        ·
-                        @if ($release['source'] === 'php.net' && $release['url'])
-                            <a href="{{ $release['url'] }}" target="_blank" rel="noopener">{{ $release['title'] ?? 'php.net announcement' }}</a>
+                        PHP announces its security releases a day ahead, with a date and a time slot. Vito reads
+                        <a href="https://www.php.net/" target="_blank" rel="noopener">php.net</a> every hour and plans them by itself.
+                        From the start of the slot until {{ $followUpHours }} hours after it, Vito checks every minute and installs
+                        the new PHP packages as soon as they are out.
+                    </p>
+                    @if ($release)
+                        <p>
+                            <strong>Next: {{ $releaseStarts->format('l j F Y') }}, {{ $release['from'] }}–{{ $release['until'] }} {{ $release['timezone'] }}</strong>
+                            @if ($release['timezone'] !== $localTimezone)
+                                <span class="muted">({{ $releaseStarts->setTimezone($localTimezone)->format('H:i') }}–{{ $releaseEnds->setTimezone($localTimezone)->format('H:i') }} {{ $localTimezone }}, including the follow-up)</span>
+                            @endif
+                            <br>
+                            @if ($release['source'] === 'php.net' && $release['url'])
+                                <a href="{{ $release['url'] }}" target="_blank" rel="noopener">{{ $release['title'] ?? 'php.net announcement' }}</a>
+                            @else
+                                <span class="muted">Planned by hand.</span>
+                            @endif
+                        </p>
+                    @else
+                        <p class="muted">No release is announced at the moment.</p>
+                    @endif
+                    <p class="muted">
+                        @if ($watched !== [])
+                            Installs on: {{ implode(', ', $watched) }}.
                         @else
-                            <span class="muted">planned by hand</span>
+                            No server has it on yet.
                         @endif
+                        Per server: Features › Installed versions › PHP release watch.
+                    </p>
+                    @if ($canUpdatePhp)
+                        @if ($release)
+                            <form method="POST" action="{{ url('/installed-versions/php-release') }}" data-busy="Cancelling…" data-confirm="Cancel the planned PHP release? Vito will not install it as soon as it is out; Nightly PHP updates still picks it up.">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="button small">Cancel this release</button>
+                            </form>
+                        @else
+                            <details>
+                                <summary>Plan one by hand</summary>
+                                <form method="POST" action="{{ url('/installed-versions/php-release') }}" class="form-row">
+                                    @csrf
+                                    <label>Date <input type="date" name="date" required value="{{ now()->format('Y-m-d') }}"></label>
+                                    <label>From <input type="time" name="from" required value="14:00"></label>
+                                    <label>Until <input type="time" name="until" required value="14:30"></label>
+                                    <label>Timezone <input type="text" name="timezone" required value="UTC" size="12"></label>
+                                    <button type="submit" class="button">Plan</button>
+                                </form>
+                            </details>
+                        @endif
+                    @endif
+                </div>
+                <div>
+                    <h3>2. Everything else, at night</h3>
+                    <p>
+                        Other PHP updates, such as rebuilds of the PHP repository's packages, are installed with the nightly
+                        unattended upgrade. PHP-FPM restarts by itself.
                     </p>
                     <p class="muted">
-                        From {{ $releaseStarts->setTimezone($localTimezone)->format('D H:i') }} until {{ $releaseEnds->setTimezone($localTimezone)->format('D H:i') }} ({{ $localTimezone }})
-                        Vito checks the PHP repository every minute and starts Update PHP as soon as the new packages are in,
-                        @if ($watched !== [])
-                            on {{ implode(', ', $watched) }}.
+                        @if ($nightly !== [])
+                            On: {{ implode(', ', $nightly) }}.
                         @else
-                            but no server has PHP release watch on. Turn it on under Features › Installed versions › PHP release watch.
+                            No server has it on yet.
                         @endif
+                        Per server: Features › Installed versions › Nightly PHP updates.
                     </p>
-                    <form method="POST" action="{{ url('/installed-versions/php-release') }}" data-busy="Cancelling…" data-confirm="Cancel the planned PHP release?">
-                        @csrf
-                        @method('DELETE')
-                        <button type="submit" class="button small">Cancel</button>
-                    </form>
-                @else
-                    <p class="muted">
-                        None planned. Vito reads php.net's news every hour and plans an announced security release by itself.
-                        You can also plan one here: from the start of the slot until {{ \App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Support\PhpRelease::FOLLOW_UP_HOURS }} hours after it, Vito checks for new PHP packages every
-                        minute instead of every ten and installs them straight away
-                        @if ($watched !== [])
-                            on {{ implode(', ', $watched) }}.
-                        @else
-                            on servers with PHP release watch on (none yet).
-                        @endif
+                </div>
+                <div>
+                    <h3>3. Right now, by hand</h3>
+                    <p>
+                        <strong>Update PHP</strong> in a server's row, or <strong>Update PHP on all servers</strong> at the top,
+                        refreshes the package lists, upgrades only the installed PHP packages, reloads PHP-FPM, restarts the
+                        workers and checks again. It takes a minute or two per server.
                     </p>
-                    <form method="POST" action="{{ url('/installed-versions/php-release') }}" class="form-row">
-                        @csrf
-                        <label>Date <input type="date" name="date" required value="{{ now()->format('Y-m-d') }}"></label>
-                        <label>From <input type="time" name="from" required value="14:00"></label>
-                        <label>Until <input type="time" name="until" required value="14:30"></label>
-                        <label>Timezone <input type="text" name="timezone" required value="UTC" size="16"></label>
-                        <button type="submit" class="button">Plan</button>
-                    </form>
-                @endif
+                </div>
             </div>
         </div>
     @endif
@@ -166,7 +196,7 @@
                                         <div class="muted" style="font-size: 12px; margin-top: 4px">Nightly PHP updates {{ $report->nightlyPhp }}</div>
                                     @endif
                                     @if ($hasPhp && $watch['enabled'])
-                                        <div class="muted" style="font-size: 12px">PHP release watch {{ $watch['from'] }}–{{ $watch['until'] }}</div>
+                                        <div class="muted" style="font-size: 12px">PHP release watch on</div>
                                     @endif
                                 </td>
                                 <td title="{{ $report->checkedAt->toDayDateTimeString() }}">{{ $report->checkedAt->diffForHumans() }}</td>
