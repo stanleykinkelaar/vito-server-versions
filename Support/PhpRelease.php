@@ -12,8 +12,8 @@ use Throwable;
 
 /**
  * The next planned PHP release: a date and a time slot, typed in on the overview page or read from
- * php.net's news feed. From the start of the slot until some hours after it, the PHP release watch
- * polls every minute instead of every ten, and ignores its daily window.
+ * php.net's news feed. The PHP release watch polls every minute from the start of the slot until some hours
+ * after it, and not at all outside it.
  *
  * PHP releases are the same for every server, so there is one plan, kept in a file on the local disk.
  */

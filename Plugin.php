@@ -6,6 +6,7 @@ namespace App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions;
 
 use App\Plugins\AbstractPlugin;
 use App\Plugins\RegisterCommand;
+use App\Plugins\RegisterNavigationItem;
 use App\Plugins\RegisterServerFeature;
 use App\Plugins\RegisterServerFeatureAction;
 use App\Plugins\RegisterViews;
@@ -13,6 +14,7 @@ use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\Check;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\NightlyPhp;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\PhpWatchAction;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\UpdatePhp;
+use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Console\CheckVersionsCommand;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Console\WatchPhpCommand;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Http\VersionsPage;
 use Illuminate\Console\Scheduling\Schedule;
@@ -70,18 +72,24 @@ class Plugin extends AbstractPlugin
                 }
             }
 
-            if (! in_array(WatchPhpCommand::class, RegisterCommand::get(), true)) {
-                RegisterCommand::make(WatchPhpCommand::class)->register();
+            foreach ([WatchPhpCommand::class, CheckVersionsCommand::class] as $command) {
+                if (! in_array($command, RegisterCommand::get(), true)) {
+                    RegisterCommand::make($command)->register();
+                }
             }
 
             $this->schedule();
+            $this->navigation();
 
-            if (! Route::has('server-versions.index')) {
+            // The newest route: a route list cached by an older version of the plugin lacks it.
+            if (! Route::has('server-versions.check-all')) {
                 Route::middleware(['web', 'auth', 'has-project'])->group(function (): void {
                     Route::get('/installed-versions', [VersionsPage::class, 'index'])
                         ->name('server-versions.index');
                     Route::get('/servers/{server}/installed-versions', [VersionsPage::class, 'show'])
                         ->name('server-versions.show');
+                    Route::post('/installed-versions/check', [VersionsPage::class, 'check'])
+                        ->name('server-versions.check-all');
                     Route::post('/installed-versions/update-php', [VersionsPage::class, 'updatePhp'])
                         ->name('server-versions.update-php');
                     Route::post('/installed-versions/php-release', [VersionsPage::class, 'planRelease'])
@@ -99,7 +107,33 @@ class Plugin extends AbstractPlugin
     }
 
     /**
-     * Plugins boot after the console kernel has defined its schedule, so the watch is added when the
+     * Menu items exist since Vito 4.4.0. Vito empties the list on every boot, so nothing is cached here.
+     */
+    private function navigation(): void
+    {
+        if (! class_exists(RegisterNavigationItem::class) || isset(RegisterNavigationItem::get()['server-versions'])) {
+            return;
+        }
+
+        // After Servers (100) in the main menu, and after Security (250) in the server menu.
+        RegisterNavigationItem::make('server-versions')
+            ->label('Installed versions')
+            ->url('/installed-versions')
+            ->icon('package-check')
+            ->order(110)
+            ->register();
+
+        RegisterNavigationItem::make('server-versions-server')
+            ->label('Installed versions')
+            ->url('/servers/{server}/installed-versions')
+            ->icon('package-check')
+            ->order(260)
+            ->server()
+            ->register();
+    }
+
+    /**
+     * Plugins boot after the console kernel has defined its schedule, so the commands are added when the
      * schedule is resolved by schedule:run (or straight away if it already was). The container flag
      * keeps a second boot from scheduling it twice.
      */
@@ -117,6 +151,9 @@ class Plugin extends AbstractPlugin
                 ->withoutOverlapping(30)
                 // SSH polls must not hold up Vito's own every-minute tasks such as backups.
                 ->runInBackground();
+
+            // After Ubuntu's own nightly upgrades, which run between 06:00 and 07:00.
+            $schedule->command('server-versions:check')->dailyAt('07:30');
         };
 
         if (app()->resolved(Schedule::class)) {

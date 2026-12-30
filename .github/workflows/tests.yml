@@ -24,8 +24,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The current release, the newest beta, and Vito's development branch.
-        vito: ['4.3.0', '4.4.0-beta-1', '4.x']
+        # The oldest supported release, the current one, and Vito's development branch.
+        vito: ['4.3.0', '4.4.0', '4.x']
 
     steps:
       - name: Check out Vito
@@ -56,7 +56,9 @@ jobs:
       - name: Code style
         run: vendor/bin/pint --test app/Vito/Plugins/Stanleykinkelaar/VitoServerVersions
 
+      # Only here: older versions lack the classes the plugin checks for before using them.
       - name: Static analysis
+        if: matrix.vito == '4.x'
         run: |
           P=app/Vito/Plugins/Stanleykinkelaar/VitoServerVersions
           vendor/bin/phpstan analyse --no-progress --memory-limit=2G "$P/Plugin.php" "$P/Actions" "$P/Http" "$P/Support" "$P/Jobs" "$P/Console"

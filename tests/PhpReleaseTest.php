@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use Tests\TestCase;
 
+require_once __DIR__.'/page.php';
+
 uses(TestCase::class, RefreshDatabase::class);
 
 const RELEASE_NONE = "== PHP repository\nfound\n== Upgradable\n";
@@ -124,9 +126,8 @@ test('the overview explains how php updates work and plans and cancels a release
     $this->user->update(['timezone' => 'Europe/Amsterdam']);
     watchOn($this);
 
-    $this->actingAs($this->user)
-        ->get(route('server-versions.index'))
-        ->assertOk()
+    page($this->actingAs($this->user)
+        ->get(route('server-versions.index')))
         ->assertSee('How PHP updates work')
         ->assertSee('No release is announced at the moment.')
         ->assertSee('Plan one by hand')
@@ -138,9 +139,8 @@ test('the overview explains how php updates work and plans and cancels a release
 
     expect(PhpRelease::planned())->toMatchArray([...$this->plan, 'source' => 'manual']);
 
-    $this->actingAs($this->user)
-        ->get(route('server-versions.index'))
-        ->assertOk()
+    page($this->actingAs($this->user)
+        ->get(route('server-versions.index')))
         ->assertSee('Next: Thursday 17 December 2026, 14:00–14:30 UTC')
         ->assertSee('(15:00–21:30 Europe/Amsterdam, including the follow-up)')
         ->assertSee('Cancel this release');

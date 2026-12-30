@@ -1,5 +1,6 @@
 <?php
 
+use App\Plugins\RegisterNavigationItem;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\Check;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\NightlyPhp;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Actions\PhpWatchAction;
@@ -106,3 +107,17 @@ test('boot changes nothing when the cached config has the feature and all action
 
     expect(config('server.features'))->toBe($before);
 });
+
+test('boot adds the pages to the main and server menus, once', function () {
+    config(['plugins.navigation_items' => []]);
+
+    (new Plugin)->boot();
+    (new Plugin)->boot();
+
+    Exceptions::assertNothingReported();
+
+    expect(collect(config('plugins.navigation_items'))->map(fn (array $item) => [$item['location'], $item['url']])->all())->toBe([
+        'server-versions' => ['main', '/installed-versions'],
+        'server-versions-server' => ['server', '/servers/{server}/installed-versions'],
+    ]);
+})->skip(! class_exists(RegisterNavigationItem::class), 'Menu items need Vito 4.4.0');

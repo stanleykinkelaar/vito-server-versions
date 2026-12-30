@@ -1,13 +1,16 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" @class(['dark' => ($appearance ?? 'system') === 'dark'])>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" @class(['dark' => ! $embedded && ($appearance ?? 'system') === 'dark'])>
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {{-- Inside Vito, Vito itself keeps the dark class in step with its theme switch. --}}
+    @unless ($embedded)
     <script>
         if ('{{ $appearance ?? 'system' }}' === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches) {
             document.documentElement.classList.add('dark');
         }
     </script>
+    @endunless
     <title>{{ $title }} - {{ config('app.name', 'Vito') }}</title>
     <link rel="icon" href="{{ asset('favicon/favicon-96x96.png') }}" sizes="any" />
     <link rel="preconnect" href="https://fonts.bunny.net" />
@@ -21,6 +24,7 @@
             --ok-bg: oklch(0.96 0.04 150); --ok-fg: oklch(0.45 0.12 150);
         }
         html.dark {
+            --link: #9a9bea;
             --bg: oklch(0.145 0 0); --fg: oklch(0.985 0 0); --card: oklch(0.18 0 0); --muted: oklch(0.708 0 0);
             --border: oklch(0.269 0 0); --subtle: oklch(0.205 0 0);
             --warning-bg: oklch(0.3 0.06 75); --warning-fg: oklch(0.88 0.12 85);
@@ -29,7 +33,7 @@
         }
         * { box-sizing: border-box; }
         body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 'Instrument Sans', ui-sans-serif, system-ui, sans-serif; }
-        a { color: var(--primary); text-decoration: none; }
+        a { color: var(--link, var(--primary)); text-decoration: none; }
         a:hover { text-decoration: underline; }
         main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
         nav.crumbs { display: flex; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 13px; margin-bottom: 16px; }
@@ -38,7 +42,7 @@
         h2 { font-size: 15px; font-weight: 600; margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--border); }
         .muted { color: var(--muted); }
         .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-        .button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 8px; font: inherit; font-weight: 500;
+        .button { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 8px; font: inherit; font-weight: 500;
                   border: 1px solid var(--border); background: var(--card); color: var(--fg); cursor: pointer; }
         .button:hover { background: var(--subtle); text-decoration: none; }
         .button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
@@ -52,7 +56,7 @@
         tr:last-child td { border-bottom: 0; }
         th { font-weight: 500; color: var(--muted); font-size: 13px; background: var(--subtle); white-space: nowrap; }
         code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0; }
+        .grid { margin-bottom: -1px !important; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0; }
         .grid > div { padding: 12px 16px; border-bottom: 1px solid var(--border); }
         .grid dt { color: var(--muted); font-size: 13px; }
         .grid dd { margin: 2px 0 0; font-weight: 500; }
@@ -73,15 +77,19 @@
         .steps > div { padding: 14px 16px; border-bottom: 1px solid var(--border); }
         .steps h3 { font-size: 14px; font-weight: 600; margin: 0 0 6px; }
         .steps p { margin: 0 0 8px; }
-        details summary { cursor: pointer; color: var(--primary); font-size: 13px; }
+        .small { font-size: 12px; }
+        details.card > summary { padding: 14px 16px; color: var(--fg); font-size: 15px; font-weight: 600; }
+        details.card[open] > summary { border-bottom: 1px solid var(--border); }
+        details summary { cursor: pointer; color: var(--link, var(--primary)); font-size: 13px; }
     </style>
 </head>
 <body>
 <main>
-    @if (session('success'))
+    {{-- Inside Vito the message is already shown as a toast. --}}
+    @if (! $embedded && session('success'))
         <div class="notice ok">{{ session('success') }}</div>
     @endif
-    @if (session('error'))
+    @if (! $embedded && session('error'))
         <div class="notice danger">Failed<pre>{{ session('error') }}</pre></div>
     @endif
 

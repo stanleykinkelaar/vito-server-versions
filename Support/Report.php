@@ -109,6 +109,14 @@ final readonly class Report
         );
     }
 
+    /**
+     * The daily check has missed at least one run, so the versions shown may be out of date.
+     */
+    public function stale(): bool
+    {
+        return $this->checkedAt->addHours(48)->isPast();
+    }
+
     public function securityCount(): int
     {
         return count(array_filter($this->pending, fn (array $update): bool => $update['security']));
