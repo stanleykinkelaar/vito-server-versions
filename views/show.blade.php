@@ -1,11 +1,13 @@
 @extends('vito-server-versions::layout', ['title' => 'Installed versions · '.$server->name])
 
 @section('content')
+    @unless ($embedded)
     <nav class="crumbs">
         <a href="{{ url('/servers/'.$server->id) }}">← {{ $server->name }}</a>
         <span>·</span>
         <a href="{{ url('/installed-versions') }}">All servers</a>
     </nav>
+    @endunless
 
     <header>
         <div>
@@ -14,6 +16,9 @@
                 {{ $server->name }} · {{ $server->ip }}
                 @if ($report)
                     · checked <span title="{{ $report->checkedAt->toDayDateTimeString() }}">{{ $report->checkedAt->diffForHumans() }}</span>
+                    @if ($report->stale())
+                        <span class="badge warning">old</span>
+                    @endif
                 @endif
             </div>
         </div>
@@ -47,13 +52,14 @@
         @if ($report->securityCount() > 0)
             <div class="notice warning">
                 {{ $report->securityCount() }} security {{ \Illuminate\Support\Str::plural('update', $report->securityCount()) }} pending.
+                <a href="{{ url('/servers/'.$server->id.'/security') }}">Open Security</a> to install all updates.
             </div>
         @endif
 
         <div class="card">
             <h2>System</h2>
             <dl class="grid" style="margin: 0">
-                <div><dt>OS</dt><dd>{{ $report->os ?? '—' }}</dd></div>
+                <div><dt>OS</dt><dd>{{ $report->os ?? '—' }} @include('vito-server-versions::partials.lifecycle', ['lifecycle' => $upstream->os($report->os)])</dd></div>
                 <div><dt>Kernel</dt><dd class="mono">{{ $report->kernel ?? '—' }}</dd></div>
                 <div>
                     <dt>Unattended upgrades</dt>
@@ -66,6 +72,19 @@
                     </dd>
                 </div>
                 <div><dt>Last apt update</dt><dd class="mono">{{ $report->lastAptUpdate ?? 'unknown' }}</dd></div>
+                <div>
+                    <dt>Vito's automatic updates</dt>
+                    <dd>
+                        <span class="badge {{ $server->auto_update ? 'ok' : '' }}">{{ $server->auto_update ? 'on' : 'off' }}</span>
+                        <div class="muted small" style="font-weight: 400">
+                            @if ($server->auto_update)
+                                Installs every update, PHP included
+                            @else
+                                <a href="{{ url('/servers/'.$server->id.'/security') }}">Turn on in Security</a>
+                            @endif
+                        </div>
+                    </dd>
+                </div>
                 @if ($hasPhp)
                     <div>
                         <dt>Nightly PHP updates</dt>
@@ -73,8 +92,8 @@
                             @if ($report->nightlyPhp === 'on')
                                 <span class="badge ok">on</span>
                             @else
-                                <span class="badge warning">{{ $report->nightlyPhp ?? 'unknown' }}</span>
-                                <div class="muted" style="font-size: 12px; font-weight: 400">Features › Installed versions › Nightly PHP updates</div>
+                                <span class="badge {{ $server->auto_update ? '' : 'warning' }}">{{ $report->nightlyPhp ?? 'unknown' }}</span>
+                                <div class="muted small" style="font-weight: 400"><a href="{{ url('/servers/'.$server->id.'/features') }}">Features</a> › Installed versions › Nightly PHP updates</div>
                             @endif
                         </dd>
                     </div>
@@ -94,7 +113,7 @@
                                 </div>
                             @else
                                 <span class="badge">off</span>
-                                <div class="muted" style="font-size: 12px; font-weight: 400">Features › Installed versions › PHP release watch</div>
+                                <div class="muted small" style="font-weight: 400"><a href="{{ url('/servers/'.$server->id.'/features') }}">Features</a> › Installed versions › PHP release watch</div>
                             @endif
                         </dd>
                     </div>
@@ -109,11 +128,14 @@
             @else
                 <div class="table-wrap">
                     <table>
-                        <thead><tr><th>Version</th><th>CLI package</th><th>FPM package</th><th>FPM</th></tr></thead>
+                        <thead><tr><th>Version</th><th>Newest</th><th>Security fixes until</th><th>CLI package</th><th>FPM package</th><th>FPM</th></tr></thead>
                         <tbody>
                         @foreach ($report->php as $php)
+                            @php($lifecycle = $upstream->php($php))
                             <tr>
                                 <td class="mono">{{ $php['version'] ?? $php['minor'] }}</td>
+                                <td class="mono">{{ $lifecycle?->latest ?? '—' }}</td>
+                                <td>{{ $lifecycle?->endOfLife?->format('j M Y') ?? '—' }} @include('vito-server-versions::partials.lifecycle', ['dateShown' => true])</td>
                                 <td class="mono">{{ $php['cli'] ?? '—' }}</td>
                                 <td class="mono">{{ $php['fpm'] ?? '—' }}</td>
                                 <td>
@@ -139,10 +161,16 @@
                 <div class="empty">None of the tracked software was found.</div>
             @else
                 <table>
-                    <thead><tr><th>Name</th><th>Version</th></tr></thead>
+                    <thead><tr><th>Name</th><th>Version</th><th>Newest</th><th>Security fixes until</th></tr></thead>
                     <tbody>
                     @foreach ($report->software as $item)
-                        <tr><td>{{ $item['name'] }}</td><td class="mono">{{ $item['version'] }}</td></tr>
+                        @php($lifecycle = $upstream->software($item['name'], $item['version']))
+                        <tr>
+                            <td>{{ $item['name'] }}</td>
+                            <td class="mono">{{ $item['version'] }}</td>
+                            <td class="mono">{{ $lifecycle?->latest ?? '—' }}</td>
+                            <td>{{ $lifecycle?->endOfLife?->format('j M Y') ?? '—' }} @include('vito-server-versions::partials.lifecycle', ['dateShown' => true])</td>
+                        </tr>
                     @endforeach
                     </tbody>
                 </table>

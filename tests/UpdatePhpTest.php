@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use Tests\TestCase;
 
+require_once __DIR__.'/page.php';
+
 uses(TestCase::class, RefreshDatabase::class);
 
 beforeEach(function () {
@@ -165,17 +167,15 @@ test('the pages offer update php for servers with php', function () {
         ->post(featureAction($this->server, 'check'))
         ->assertSessionHas('success');
 
-    $this->actingAs($this->user)
-        ->get(url('/installed-versions'))
-        ->assertOk()
+    page($this->actingAs($this->user)
+        ->get(url('/installed-versions')))
         ->assertSee('Update PHP on all servers')
         ->assertSee('/servers/'.$this->server->id.'/features/server-versions/update-php', false)
         ->assertSee('1 PHP')
         ->assertSee('Nightly PHP updates off');
 
-    $this->actingAs($this->user)
-        ->get(url('/servers/'.$this->server->id.'/installed-versions'))
-        ->assertOk()
+    page($this->actingAs($this->user)
+        ->get(url('/servers/'.$this->server->id.'/installed-versions')))
         ->assertSee('1 PHP package can be upgraded.')
         ->assertSee('Nightly PHP updates');
 });

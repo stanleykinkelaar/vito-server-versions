@@ -1,11 +1,10 @@
 # Server Versions plugin for VitoDeploy
 
-Adds an **Installed versions** server feature to [VitoDeploy](https://vitodeploy.com) 4.x. It shows the exact
+Adds an **Installed versions** page to [VitoDeploy](https://vitodeploy.com) 4.x. It shows the exact
 patch versions of the software on your servers and any pending updates for them, so you can answer "are we
 affected by CVE X?" from Vito, and installs PHP security releases on one server or all of them in one click.
 
-![Screenshot](docs/screenshot.png)
-<!-- Screenshot placeholder: add docs/screenshot.png -->
+![The Installed versions page with three example servers, showing which versions are behind or at their end of life](docs/screenshot.png)
 
 ## What it reports
 
@@ -14,6 +13,9 @@ affected by CVE X?" from Vito, and installs PHP security releases on one server 
 - nginx / Caddy, Redis, MySQL / MariaDB / PostgreSQL, Node.js and Composer versions
 - Pending `apt` updates for php, nginx, redis, mysql, mariadb and openssl/libssl packages
 - Whether unattended upgrades is enabled, whether it also installs PHP updates, and when `apt update` last succeeded
+- The newest patch of each PHP and Node.js version, and until when PHP, Node.js, MySQL, Ubuntu and Debian versions get
+  security fixes, from [endoflife.date](https://endoflife.date). PHP and MySQL packages from the distribution itself are
+  left out, because it backports fixes without changing the version number
 
 ## Installing PHP security releases
 
@@ -65,20 +67,22 @@ On release day there is nothing to do.
 
 ## Where to see it
 
-- **Per server: `/servers/{id}/installed-versions`.** Exact versions and package versions in tables, pending
+- **Installed versions in a server's menu** (`/servers/{id}/installed-versions`). Exact versions and package versions in tables, pending
   updates with security updates first, a link to the raw output, and a **Check now** button.
-- **All servers: `/installed-versions`.** Every server in the current project side by side. A version is marked
-  *behind* when another server runs a newer patch of the same software or PHP minor version. Each row has a
-  **Check** button.
+- **Installed versions in the main menu** (`/installed-versions`). Every server in the current project side by side.
+  A version is marked *behind* when a newer patch is out (PHP and Node.js), or when another server runs a newer
+  version of the same software. **Check all servers** runs a check on each of them.
 - **Features dialog.** **Server > Features > Installed versions > Check versions** shows the last result before you
   run a new check, with links to both pages.
 
-Vito 4.x has no plugin hook for menu items or pages in its own interface, so both pages are standalone pages
-outside Vito's sidebar. Bookmark `/installed-versions` for quick access.
+From Vito 4.4.0 on both pages are in Vito's menu. The release after 4.4.0 can also show plugin pages between its own menus;
+until then a menu item opens the page by itself, with a link back. Vito 4.3 has no menu items for plugins, so
+bookmark the address there.
 
 Each check is stored as a server log named `server-versions-check` (**Server > Logs**) and summarised in a toast,
 e.g. `PHP 8.4.27, 8.3.14 · nginx 1.24.0 · Redis 7.0.15 · Node v22.11.0 · 2 pending updates (1 security)`.
-The pages show the latest check; nothing runs on a schedule.
+Every server is checked each morning at 07:30 (Vito's timezone), after Ubuntu's nightly upgrades. A check older than two
+days is marked *old*.
 
 Distribution packages often backport security fixes without changing the upstream version (e.g. Ubuntu's
 `8.3.6-0ubuntu0.24.04.13`). When checking a CVE, compare against the package version, not only
@@ -88,8 +92,12 @@ the `php -v` version.
 
 The check is read-only. It runs as Vito's SSH user without `sudo`, does not run `apt update`, and writes nothing
 to the server. **Update PHP** and **Nightly PHP updates** do change the server and use `sudo`; they only run when
-someone with update rights on the server starts them. Missing software is skipped. The plugin has no migrations and makes no network calls
-from Vito.
+someone with update rights on the server starts them. Missing software is skipped. The plugin has no
+migrations.
+
+Vito itself makes two kinds of outside requests for this plugin, both in the background and without anything about your
+servers in them: release data from endoflife.date once a day, and php.net's news feed once an hour when a server has
+**PHP release watch** on.
 
 ## Installation
 

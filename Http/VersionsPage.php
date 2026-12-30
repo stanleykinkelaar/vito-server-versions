@@ -5,11 +5,16 @@ declare(strict_types=1);
 namespace App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Http;
 
 use App\Models\Server;
+use App\Models\Service;
+use App\Plugins\PluginPage;
+use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Jobs\CheckVersionsJob;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Jobs\UpdatePhpJob;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Support\PhpRelease;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Support\PhpWatch;
 use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Support\Report;
+use App\Vito\Plugins\Stanleykinkelaar\VitoServerVersions\Support\Upstream;
 use DateTimeZone;
+use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -21,11 +26,14 @@ use Illuminate\View\View;
  */
 class VersionsPage
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|Responsable
     {
         $user = $request->user();
 
+        $upstream = Upstream::load();
+
         $servers = $user->currentProject->servers()
+            ->with('services')
             ->orderBy('name')
             ->get()
             ->filter(fn (Server $server): bool => $user->can('view', $server))
@@ -37,15 +45,17 @@ class VersionsPage
                 'watch' => PhpWatch::settings($server),
             ]);
 
+        $release = PhpRelease::planned();
+
         /** @var view-string $view */
         $view = 'vito-server-versions::index';
 
-        $release = PhpRelease::planned();
-
-        return view($view, [
+        return $this->page($view, 'Installed versions', [
             'project' => $user->currentProject,
             'servers' => $servers,
-            'latest' => $this->latest($servers->pluck('report')->filter()->all()),
+            'latest' => $this->latest($servers->pluck('report')->filter()->all(), $upstream),
+            'upstream' => $upstream,
+            'canCheckAny' => $servers->contains(fn (array $row): bool => $row['canCheck']),
             'canUpdatePhp' => $servers->contains(fn (array $row): bool => $row['canCheck'] && $row['hasPhp']),
             'release' => $release,
             'releaseStarts' => $release ? PhpRelease::starts($release) : null,
@@ -113,6 +123,27 @@ class VersionsPage
     }
 
     /**
+     * Starts a version check on every server in the current project that the user may update.
+     */
+    public function check(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+
+        $servers = $user->currentProject->servers()
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (Server $server): bool => $user->can('update', $server));
+
+        foreach ($servers as $server) {
+            dispatch(new CheckVersionsJob($server))->onQueue('ssh');
+        }
+
+        return back()->with('success', $servers->isEmpty()
+            ? 'No servers to check.'
+            : 'Checking '.$servers->pluck('name')->implode(', ').'. This takes a few seconds per server; refresh this page to see the result.');
+    }
+
+    /**
      * Starts Update PHP on every server in the current project that has PHP and that the user may update.
      */
     public function updatePhp(Request $request): RedirectResponse
@@ -135,16 +166,17 @@ class VersionsPage
 
     private function hasPhp(Server $server): bool
     {
-        return $server->services()->where('type', 'php')->exists();
+        return $server->services->contains(fn (Service $service): bool => $service->type === 'php');
     }
 
     /**
-     * The newest version of each software, and of each PHP minor version, across the given reports.
+     * The newest version of each software across the given reports, and of each PHP minor version and Node major
+     * version also what its makers have released.
      *
      * @param  array<int, Report>  $reports
      * @return array<string, string>
      */
-    private function latest(array $reports): array
+    private function latest(array $reports, Upstream $upstream): array
     {
         $latest = [];
         $keep = function (string $key, ?string $version) use (&$latest): void {
@@ -156,25 +188,52 @@ class VersionsPage
         foreach ($reports as $report) {
             foreach ($report->php as $php) {
                 $keep('php:'.$php['minor'], $php['version']);
+                $keep('php:'.$php['minor'], $upstream->php($php)?->latest);
             }
             foreach ($report->software as $item) {
-                $keep($item['name'], $item['version']);
+                $keep(self::key($item['name'], $item['version']), $item['version']);
+                if ($item['name'] === 'Node') {
+                    $keep(self::key('Node', $item['version']), $upstream->software('Node', $item['version'])?->latest);
+                }
             }
         }
 
         return $latest;
     }
 
-    public function show(Request $request, Server $server): View
+    /**
+     * Node 22 is not behind because another server runs Node 24: both are maintained side by side.
+     */
+    public static function key(string $name, string $version): string
+    {
+        return $name === 'Node' ? $name.':'.Upstream::line($name, $version) : $name;
+    }
+
+    /**
+     * Vito can show plugin pages between its own menus since the release after 4.4.0.
+     *
+     * @param  view-string  $view
+     * @param  array<string, mixed>  $data
+     */
+    private function page(string $view, string $title, array $data): View|Responsable
+    {
+        $embedded = class_exists(PluginPage::class);
+        $data['embedded'] = $embedded;
+
+        return $embedded ? PluginPage::make($view, $data)->title($title) : view($view, $data);
+    }
+
+    public function show(Request $request, Server $server): View|Responsable
     {
         Gate::authorize('view', $server);
 
         /** @var view-string $view */
         $view = 'vito-server-versions::show';
 
-        return view($view, [
+        return $this->page($view, 'Installed versions - '.$server->name, [
             'server' => $server,
             'report' => Report::latestFor($server),
+            'upstream' => Upstream::load(),
             'canCheck' => $request->user()->can('update', $server),
             'hasPhp' => $this->hasPhp($server),
             'watch' => PhpWatch::settings($server),

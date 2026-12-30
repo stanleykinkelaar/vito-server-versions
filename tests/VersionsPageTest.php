@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
+require_once __DIR__.'/page.php';
+
 uses(TestCase::class, RefreshDatabase::class);
 
 beforeEach(function () {
@@ -85,20 +87,18 @@ OUTPUT, 1, CarbonImmutable::now());
 });
 
 test('the server page shows the exact versions of the latest check', function () {
-    $this->actingAs($this->user)
-        ->get(route('server-versions.show', $this->server))
-        ->assertOk()
+    page($this->actingAs($this->user)
+        ->get(route('server-versions.show', $this->server)))
         ->assertSee('not been checked yet');
 
     runCheck($this, $this->server, $this->output);
 
-    $this->actingAs($this->user)
-        ->get(route('server-versions.show', $this->server))
-        ->assertOk()
+    page($this->actingAs($this->user)
+        ->get(route('server-versions.show', $this->server)))
         ->assertSee('8.4.27-1+ubuntu24.04.1+deb.sury.org+1')
         ->assertSee('8.0.43-0ubuntu0.24.04.1')
         ->assertSee('1 security update pending')
-        ->assertSee(url('/servers/'.$this->server->id.'/features/server-versions/check'));
+        ->assertSee('Security fixes until');
 });
 
 test('a new check replaces the cached report', function () {
@@ -118,9 +118,8 @@ test('a failed check is shown as failed', function () {
 
     expect(Report::latestFor($this->server)->ok)->toBeFalse();
 
-    $this->actingAs($this->user)
-        ->get(route('server-versions.show', $this->server))
-        ->assertOk()
+    page($this->actingAs($this->user)
+        ->get(route('server-versions.show', $this->server)))
         ->assertSee('The last check failed');
 });
 
@@ -134,22 +133,20 @@ test('the overview lists every server and marks versions that are behind', funct
     runCheck($this, $this->server, $this->output);
     runCheck($this, $other, str_replace(['PHP 8.4.27', 'nginx/1.24.0'], ['PHP 8.4.28', 'nginx/1.26.3'], $this->output));
 
-    $response = $this->actingAs($this->user)
-        ->get(route('server-versions.index'))
-        ->assertOk()
+    $response = page($this->actingAs($this->user)
+        ->get(route('server-versions.index')))
         ->assertSee($this->server->name)
         ->assertSee('other-server')
         ->assertSee('1 security');
 
     $rows = Str::after($response->getContent(), '<tbody>');
 
-    expect(substr_count($rows, '<span class="badge warning">behind</span>'))->toBe(2);
+    expect(substr_count($rows, '>behind</span>'))->toBe(2);
 });
 
 test('the overview shows servers that were never checked', function () {
-    $this->actingAs($this->user)
-        ->get(route('server-versions.index'))
-        ->assertOk()
+    page($this->actingAs($this->user)
+        ->get(route('server-versions.index')))
         ->assertSee('Not checked yet');
 });
 
@@ -161,9 +158,8 @@ test('users without access to the server cannot open its page', function () {
         ->get(route('server-versions.show', $this->server))
         ->assertForbidden();
 
-    $this->actingAs($stranger)
-        ->get(route('server-versions.index'))
-        ->assertOk()
+    page($this->actingAs($stranger)
+        ->get(route('server-versions.index')))
         ->assertDontSee($this->server->name);
 });
 
